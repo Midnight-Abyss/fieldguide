@@ -22,6 +22,7 @@ Implemented in the current tree:
 | P0-1 redaction | done | `redact_command`, private runbooks, `--no-redact` |
 | P0-2 quoting | done | context-aware quoting, target validation |
 | P0-3/7 web guards | done | origin check, optional token, 64 KiB cap, JSON-only POST |
+| P0-8 fetch redirect safety | done | automatic HTTP redirects refused; operator must supply the final URL explicitly |
 | P0-4 atomic index | done | staging DB + `os.replace`, `schema_version` |
 | P0-5 change classes | done | risk classes, `--safe`, `--allow-changes`, `--targets` |
 | P0-6 runbook hygiene | done | `0600`, locked appends |
