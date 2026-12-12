@@ -1,0 +1,177 @@
+.TH ADKIT 1 "December 2026" "adkit 0.4.0" "User Commands"
+.SH NAME
+adkit \- offline privesc, LOLBAS, Active Directory and methodology reference
+.SH SYNOPSIS
+.B adkit
+[\fB\-\-config\fR \fIFILE\fR] [\fB\-\-profile\fR \fINAME\fR] \fICOMMAND\fR [\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B adkit
+aggregates GTFOBins, LOLBAS, WADComs, HackTricks, PayloadsAllTheThings,
+InternalAllTheThings, The Hacker Recipes and local declarative plugins into one
+local SQLite index. Everything runs offline after
+.B adkit build
+and no telemetry or network calls are made by search, planning or sessions.
+.PP
+The Active Directory ladder models credential transitions from an unauthenticated
+position to domain administrator. Each edge carries recipes, a risk class
+(\fBread\fR, \fBcredential\fR, \fBwrite\fR, \fBprivilege\fR) and a cost used for
+route finding. Use the tool only on hosts and networks you are authorized to
+test.
+.SH COMMANDS
+.TP
+.B build [\-\-refresh] [\-\-full]
+Clone or update sources and rebuild the index atomically. \fB\-\-full\fR ignores
+the per-source parse cache.
+.TP
+.B search [QUERY...] [OPTIONS]
+Full-text search with repeatable \fB\-\-source\fR, \fB\-\-context\fR,
+\fB\-\-mitre\fR and \fB\-\-tag\fR filters, \fB\-\-offset\fR, \fB\-\-sort\fR,
+\fB\-\-exact\fR, \fB\-\-dedupe\fR, \fB\-\-count\-only\fR and \fB\-\-json\fR.
+.TP
+.B show NAME [\-\-json]
+Show every command, context variant and note for one entry. Unknown tool names
+are resolved through GTFOBins/LOLBAS aliases.
+.TP
+.B pick [QUERY...]
+Browse entries in fzf, copy the selected command and append it to the runbook.
+.TP
+.B ad [\-\-have STATE] [\-\-next] [\-\-safe] [\-\-json]
+List WADComs techniques, or show the next ladder transitions for a state.
+.TP
+.B path \-\-to STATE [\-\-from STATE] [\-\-avoid CLASSES] [\-\-commands] [\-\-json]
+Find a risk-weighted route between ladder states.
+.TP
+.B session [OPTIONS]
+Walk the ladder, run each step, parse the output and advance toward
+\fB\-\-goal\fR. Checkpoints live in \fIdata/sessions/\fR and can be resumed with
+\fB\-\-resume\fR. Multiple \fB\-\-dc\fR or \fB\-\-host\fR values fail over when a
+command fails. \fB\-\-dry\-run\fR shows the plan; \fB\-\-safe\fR and
+\fB\-\-allow\-changes\fR control destructive steps; \fB\-\-targets\fR restricts the
+IPs and domains a command may touch. \fB\-\-autonomous\fR implies
+\fB\-\-yes\fR, never reads stdin and exits 0 (goal), 3 (stalled or
+\fB\-\-max\-steps\fR), 4 (policy-blocked) or 2 (usage). \fB\-\-events\fR appends a
+redacted JSONL journal.
+.TP
+.B web [\-\-bind ADDR] [\-\-port PORT] [\-\-token TOKEN]
+Loopback browser UI for search, planning, running a step and viewing history.
+Cross-origin POSTs are rejected, request bodies are capped, and non-JSON POSTs
+are refused.
+.TP
+.B doctor [\-\-dc IPS] [\-\-json]
+Check local tooling, index freshness and optional DC reachability.
+.TP
+.B selfcheck [\-\-json]
+Prove the install here: Python, SQLite FTS5, index, config, data home,
+permission enforcement, lock backend, fzf, clipboard and shell, each PASS, WARN
+or FAIL. Exits 1 only on a hard failure.
+.TP
+.B fetch TARGET [\-\-transport auto|http|ssh] [\-\-output FILE] [\-\-list]
+Pull one named artifact over HTTPS, from an s3://, gs:// or az:// object URL,
+or over SSH (user@host:/path). Bytes are stored content-addressed under
+\fIdata/intake/\fR with a redacted JSONL provenance line. Bounds:
+\fB\-\-max\-bytes\fR, \fB\-\-timeout\fR, \fB\-\-retries\fR, \fB\-\-sha256\fR,
+\fB\-\-mirror\fR. TLS is verified; plain http needs \fB\-\-allow\-http\fR and SSH
+host keys are checked unless \fB\-\-trust\-host\fR. It does not enumerate, scan or
+execute what it fetches.
+.TP
+.B validate [\-\-dc IPS] [\-\-have STATE] [\-\-json]
+Probe every ladder step against a DC and report which transitions can run.
+.TP
+.B tag add|remove|list [NAME] [TAGS...] [\-\-json]
+Keep local, per-entry tags for engagement shortlists in \fIdata/tags.json\fR.
+.TP
+.B facets [KIND] [\-\-json]
+List WADComs "have" values, services and attack types.
+.TP
+.B stats [\-\-json]
+Print index counts, source commits and freshness.
+.TP
+.B config path|list|get|set|unset [KEY] [VALUE]
+Read or write defaults and named profiles. Precedence is flag, environment,
+profile, then default.
+.TP
+.B report [\-\-format md|html|json] [\-\-session ID] [\-\-runbook FILE]
+Export the runbook as a redacted engagement report.
+.TP
+.B export [\-o FILE]
+Dump the entire index as JSON.
+.TP
+.B completion bash|zsh|fish
+Print a shell completion script.
+.TP
+.B widget [\-\-shell zsh|bash|powershell]
+Print a shell binding that opens the picker and inserts the chosen command.
+.SH OPTIONS
+.TP
+.B \-\-config FILE
+Config file. Default: \fI~/.config/adkit/config.yml\fR.
+.TP
+.B \-\-profile NAME
+Named config profile.
+.TP
+.B \-\-version
+Print the version.
+.SH ENVIRONMENT
+.TP
+.B ADKIT_HOME
+Data directory override. Defaults to the checkout, or
+\fI~/.local/share/adkit\fR for a pip install.
+.TP
+.B ADKIT_CONFIG
+Config file override.
+.TP
+.B ADKIT_PROFILE
+Default profile.
+.TP
+.B ADKIT_DOMAIN, ADKIT_DC, ADKIT_HOST, ADKIT_USER, ADKIT_SERVICE, ADKIT_RUNBOOK
+Per-setting environment overrides, taking precedence over the profile.
+.SH FILES
+.TP
+.I ~/.config/adkit/config.yml
+Domain, DC, host, user, service, runbook path and profiles (\fB0600\fR).
+.TP
+.I ~/.local/share/adkit/data/adkit.db
+SQLite index with schema and source metadata.
+.TP
+.I ~/.local/share/adkit/data/runbook.md
+Append-only runbook, created \fB0600\fR with redacted credentials.
+.TP
+.I ~/.local/share/adkit/data/sessions/
+Private session checkpoints (\fB0600\fR).
+.TP
+.I ~/.local/share/adkit/data/tags.json
+Local entry tags.
+.TP
+.I ~/.local/share/adkit/data/cache/
+Per-source parse cache; \fBbuild \-\-full\fR bypasses it.
+.TP
+.I ~/.local/share/adkit/plugins/
+Declarative YAML or JSON sources.
+.SH EXAMPLES
+.TP
+.B adkit build \-\-refresh
+Refresh sources and rebuild the index.
+.TP
+.B adkit session \-\-have hash \-\-domain lab.test \-\-dc 10.0.0.1 \-\-dc 10.0.0.2 \-\-yes
+Walk from a captured NT hash, failing over to the second DC if the first is
+unreachable.
+.TP
+.B adkit path \-\-from no_creds \-\-to domain_admin \-\-safe
+Show the cheapest route that avoids write and privilege steps.
+.TP
+.B adkit search certipy \-\-tag adcs \-\-json
+Machine-readable search restricted to locally tagged entries.
+.SH SAFETY
+Credential values are redacted in runbooks and reports by default. A password,
+hash or Pfx path is substituted with context-aware quoting, and targets are
+validated before reaching a shell. \fB\-\-no\-redact\fR is intended for isolated
+labs only. The web UI binds to loopback unless \fB\-\-bind\fR says otherwise;
+combine a non-loopback bind with \fB\-\-token\fR.
+.SH EXIT STATUS
+0 on success, 1 on a handled error, 2 on a command-line usage error.
+.SH SEE ALSO
+.BR sqlite3 (1),
+.BR hashcat (1),
+.BR nxc (1)
+.PP
+Project home: https://github.com/Midnight-Abyss/ad-for-dummies

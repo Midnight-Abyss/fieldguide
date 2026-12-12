@@ -1,0 +1,231 @@
+{
+  "": [
+    "--config",
+    "--help",
+    "--profile",
+    "--version",
+    "-h"
+  ],
+  "ad": [
+    "--attack",
+    "--dc",
+    "--domain",
+    "--have",
+    "--help",
+    "--host",
+    "--json",
+    "--limit",
+    "--next",
+    "--runbook",
+    "--safe",
+    "--save",
+    "--service",
+    "-h",
+    "-n"
+  ],
+  "build": [
+    "--full",
+    "--help",
+    "--refresh",
+    "-h"
+  ],
+  "completion": [
+    "--help",
+    "-h"
+  ],
+  "config": [
+    "--help",
+    "-h"
+  ],
+  "doctor": [
+    "--dc",
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "export": [
+    "--help",
+    "--out",
+    "-h",
+    "-o"
+  ],
+  "facets": [
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "fetch": [
+    "--allow-http",
+    "--header",
+    "--help",
+    "--insecure",
+    "--json",
+    "--list",
+    "--max-bytes",
+    "--mirror",
+    "--output",
+    "--retries",
+    "--sha256",
+    "--timeout",
+    "--token-env",
+    "--transport",
+    "--trust-host",
+    "-h"
+  ],
+  "path": [
+    "--avoid",
+    "--commands",
+    "--dc",
+    "--domain",
+    "--from",
+    "--help",
+    "--host",
+    "--json",
+    "--safe",
+    "--to",
+    "-h"
+  ],
+  "pick": [
+    "--attack",
+    "--context",
+    "--count-only",
+    "--dedupe",
+    "--exact",
+    "--have",
+    "--help",
+    "--json",
+    "--kind",
+    "--limit",
+    "--mitre",
+    "--no-copy",
+    "--no-save",
+    "--offset",
+    "--platform",
+    "--runbook",
+    "--service",
+    "--sort",
+    "--source",
+    "--tag",
+    "--tech-limit",
+    "-c",
+    "-h",
+    "-k",
+    "-n",
+    "-p",
+    "-s"
+  ],
+  "report": [
+    "--format",
+    "--help",
+    "--out",
+    "--runbook",
+    "--session",
+    "--title",
+    "-h",
+    "-o"
+  ],
+  "search": [
+    "--attack",
+    "--context",
+    "--count-only",
+    "--dedupe",
+    "--exact",
+    "--have",
+    "--help",
+    "--json",
+    "--kind",
+    "--limit",
+    "--mitre",
+    "--offset",
+    "--platform",
+    "--service",
+    "--sort",
+    "--source",
+    "--tag",
+    "--tech-limit",
+    "-c",
+    "-h",
+    "-k",
+    "-n",
+    "-p",
+    "-s"
+  ],
+  "selfcheck": [
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "session": [
+    "--allow-changes",
+    "--autonomous",
+    "--ccache",
+    "--crack",
+    "--dc",
+    "--domain",
+    "--dry-run",
+    "--events",
+    "--goal",
+    "--hash",
+    "--have",
+    "--help",
+    "--host",
+    "--json",
+    "--list-sessions",
+    "--max-steps",
+    "--no-redact",
+    "--no-save",
+    "--password",
+    "--pfx",
+    "--resume",
+    "--runbook",
+    "--safe",
+    "--service",
+    "--session-id",
+    "--targets",
+    "--timeout",
+    "--user",
+    "--users-file",
+    "--wordlist",
+    "--yes",
+    "-h"
+  ],
+  "show": [
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "stats": [
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "tag": [
+    "--help",
+    "--json",
+    "-h"
+  ],
+  "validate": [
+    "--dc",
+    "--domain",
+    "--have",
+    "--help",
+    "--json",
+    "--timeout",
+    "-h"
+  ],
+  "web": [
+    "--allow-changes",
+    "--bind",
+    "--help",
+    "--port",
+    "--targets",
+    "--timeout",
+    "--token",
+    "-h"
+  ],
+  "widget": [
+    "--help",
+    "--shell",
+    "-h"
+  ]
+}

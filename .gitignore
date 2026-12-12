@@ -2,4 +2,19 @@ sources/
 data/*.db
 data/*.json
 data/runbook.md
+data/sessions/
+data/cache/
+data/intake/
+data/intake.jsonl
 __pycache__/
+build/
+dist/
+# local quality tooling and vendored skill stacks
+.stacks/
+.venv-tools/
+.agents/skills/
+.coverage
+htmlcov/
+*.egg-info/
+.pytest_cache/
+.secrets/

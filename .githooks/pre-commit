@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Fast half of scripts/verify.sh: what a commit must not break. Tests and
+# coverage stay in the full gate.
+#
+# Install once per clone:
+#   git config core.hooksPath .githooks
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+failed=0
+run() {
+    local name=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        printf 'ok    %s\n' "$name"
+    else
+        printf 'FAIL  %s\n' "$name"
+        "$@" 2>&1 | tail -15 | sed 's/^/      /'
+        failed=1
+    fi
+}
+
+run "compile adkit.py" python -m py_compile adkit.py
+
+if command -v ruff >/dev/null 2>&1; then
+    run "lint (ruff)" ruff check adkit.py tests scripts
+else
+    echo "skip  lint (ruff not installed)"
+fi
+
+if command -v mypy >/dev/null 2>&1; then
+    run "types (mypy, scripts+tests)" mypy scripts tests
+else
+    echo "skip  types (mypy not installed)"
+fi
+
+run "whitespace" git diff --check
+
+if [ "$failed" -ne 0 ]; then
+    echo
+    echo "pre-commit failed; run: bash scripts/verify.sh"
+    exit 1
+fi

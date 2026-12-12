@@ -1,0 +1,34 @@
+name: Performance
+
+# Performance is measured on one dedicated, stable runner. Running the same
+# comparison on every hosted matrix entry measures the runner, not the change.
+on:
+  schedule:
+    - cron: "0 4 * * 1"      # Mondays, before the week's merges
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: [self-hosted, adkit-perf]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install
+        run: python3 -m pip install --upgrade pip -e ".[dev]"
+
+      # A self-hosted runner can keep this between runs; it is only rebuilt
+      # when the index is absent.
+      - name: Build index if missing
+        run: |
+          if [ ! -f data/adkit.db ]; then
+            python3 adkit.py build
+          fi
+
+      - name: Compare against the stored baseline
+        # --allow-unverified keeps a baseline recorded on a different Python
+        # from failing the job; the step still prints NOT VERIFIED.
+        run: python3 scripts/bench.py --check --allow-unverified

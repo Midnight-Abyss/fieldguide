@@ -12,32 +12,66 @@ installed on your box.
 
 ![adkit ad --have hash --next renders the ladder with your lab's domain, DC and host substituted](docs/ladder.png)
 
-## Quick start
+## Install
+
+```bash
+pipx install git+https://github.com/Midnight-Abyss/ad-for-dummies.git
+adkit build                     # clones the seven sources, builds the index
+adkit ad --have no_creds --next  # where to start
+```
+
+Or from a checkout if you want the bundled `fzf` (used by `adkit pick`):
 
 ```bash
 git clone https://github.com/Midnight-Abyss/ad-for-dummies.git
 cd ad-for-dummies
-
 python3 -m pip install --user pyyaml     # only Python dependency
-python3 adkit.py build                   # clones the seven sources, builds the index
-
-python3 adkit.py ad --have no_creds --next          # where to start
+python3 adkit.py build
+python3 adkit.py ad --have no_creds --next
 ```
 
 That `build` takes ~15s on a decent link and produces a ~15 MB index; after it,
-everything works with no network. Then point it at your lab:
+everything works with no network. A checkout keeps `sources/` and the index
+next to the code, while a `pip`/`pipx` install writes them to
+`~/.local/share/adkit` (override with `ADKIT_HOME`). An installed copy has no
+bundled `fzf`, so `adkit pick` and `Ctrl-G` need `apt install fzf`; the pip
+install itself pulls in PyYAML, the only Python dependency.
+
+Then point it at your lab:
 
 ```bash
 # you hold an NT hash; show what it unlocks, filled in for GOAD's first DC
-python3 adkit.py ad --have hash --next \
+adkit ad --have hash --next \
     --domain sevenkingdoms.local --dc 192.168.56.10 --host 192.168.56.50
 
-python3 adkit.py search kerberoast      # full-text over all seven sources
-python3 adkit.py doctor                 # is the tooling on this host?
+adkit search kerberoast      # full-text over all seven sources
+adkit doctor                 # is the tooling on this host?
 ```
+
+Keep the lab defaults in `~/.config/adkit/config.yml` so you stop repeating
+flags:
+
+```bash
+adkit config set domain sevenkingdoms.local
+adkit config set dc 192.168.56.10
+adkit config set profiles.goad.host 192.168.56.50
+
+adkit --profile goad ad --have hash --next
+adkit --profile goad session --have hash --yes
+```
+
+Precedence is flag > `ADKIT_*` environment variable > profile > default. The
+file is written `0600`; `adkit config path|list|get|set|unset` manages it.
+`--config` points at a different file.
 
 `fzf` ships in `bin/fzf` (Debian package, extracted locally — no root needed).
 `pick` falls back to `fzf` on `PATH` if that file is missing.
+
+Shell completion is generated, not installed behind your back:
+
+```bash
+source <(adkit completion bash)    # bash; use zsh or fish for the others
+```
 
 Put it on your `PATH`:
 
@@ -107,11 +141,41 @@ adkit ad --have no_creds --next
 adkit ad --have hash --next --domain sevenkingdoms.local --dc 192.168.56.10
 ```
 
+Every transition carries a risk class — `read`, `credential`, `write` or
+`privilege`. `--safe` hides the last two, and `ad --next --json` exposes the
+whole plan with its classes:
+
+```bash
+adkit ad --have hash --next --safe
+adkit ad --have hash --next --json | jq '.steps[] | {target, risk}'
+```
+
+### Find a route, not just the next hop
+
+`adkit path` treats the ladder as a risk-weighted graph and returns the cheapest
+route to a goal:
+
+```bash
+adkit path --to hash
+adkit path --to domain_admin
+adkit path --from no_creds --to shell --avoid write,privilege
+adkit path --to tgs --commands --domain sevenkingdoms.local --dc 192.168.56.10
+```
+
+Costs are `read=1`, `credential=2`, `write=5`, `privilege=8`, so a quiet route
+beats a destructive shortcut. `--safe` excludes write/privilege edges, and
+`--json` returns the edges and total cost.
+
 Each step names the WADComs recipe that performs the transition and prints its
 command, e.g. `hash -> TGT` gives `Impacket-getTGT` / `Rubeus-AskTGT`. Steps WADComs does not cover fall back to a plain command template (`hashcat -m 13100`
 for `tgs -> password`). `--service` reorders the suggestions so the matching
 transport (SMB, WinRM, WMI) comes first. Ladder states: `no_creds`, `username`,
-`password`, `hash`, `tgt`, `tgs`, `shell`, `pfx`.
+`password`, `hash`, `tgt`, `tgs`, `shell`, `pfx`, `service_account`, `adcs`,
+`acl`, `delegation`, `local_admin`, `trust`, `domain_admin`.
+
+ACL abuse, delegation (S4U), trust keys, local-admin escalation and ADCS
+enumeration each have their own state, so `adkit path --to domain_admin` can
+chain them instead of stopping at the next credential.
 
 The ladder covers modern AD paths beyond WADComs: `password`/`hash`/`tgt`
 reach certificate credentials (`pfx`) through ADCS (`certipy req`, ESC1/ESC4),
@@ -166,8 +230,85 @@ one `- [ ]` checkbox per transition, the recipe names, and the commands under
 each. Tick them off as you go — the file reads as a report. Running it as you
 move hash -> tgt -> tgs leaves a chronological path.
 
+Runbooks are created `0600` and appended under a lock. Passwords and hashes are
+written as `<redacted>` by default; `session --no-redact` keeps the literal
+command for a disposable lab. Export the result as a report:
+
+```bash
+adkit report --format md                  # redacted Markdown
+adkit report --format html -o report.html
+adkit report --session last --format json # include checkpoint metadata
+```
+
 `adkit pick` logs the command you actually yank the same way, so the runbook
 reflects what you really used: `--no-save` disables it, `--runbook` redirects it.
+
+### Resume a session
+
+`session` checkpoints state, supplied values, artifacts and the runbook after
+each advance under `data/sessions/<id>.json` (`0600`):
+
+```bash
+adkit session --list-sessions
+adkit session --resume last --yes
+adkit session --resume 20261210-120000 --allow-changes --yes
+```
+
+With multiple `--dc`/`--host` endpoints, session picks the first reachable one
+and retries the remaining endpoints when a command fails, recording which one
+answered. High-impact evidence needs corroboration: a lone privilege marker or
+a dump banner does not automatically move the ladder to `local_admin` or
+`domain_admin`. Write/privilege steps are blocked unless
+you pass `--allow-changes`; `--safe` blocks them unconditionally. `--targets`
+accepts CIDRs or domains and refuses commands whose IPs fall outside them:
+
+```bash
+adkit session --have hash --domain lab.test --dc 10.0.0.1 \
+    --targets 10.0.0.0/24 --yes
+```
+
+### Unattended runs
+
+`--autonomous` is the unattended contract: it implies `--yes`, never reads
+stdin, and turns the outcome into an exit status — `0` goal reached, `3` stalled
+or `--max-steps` exhausted, `4` every step blocked by policy, `2` usage error.
+`--events` writes a redacted JSONL journal for the audit trail or a later
+replay:
+
+```bash
+adkit session --have hash --domain lab.test --dc 10.0.0.1 \
+    --targets 10.0.0.0/24 --autonomous --max-steps 20 \
+    --events data/sessions/lab.jsonl
+```
+
+Autonomy never widens policy: `--safe`, `--allow-changes` and `--targets` apply
+exactly as the operator set them.
+
+### Fetch from a remote host or the cloud
+
+Labs are spread out: a DC, a workstation, a jump host, a bucket. `fetch` pulls
+one named artifact and records where it came from — it does not scan, enumerate
+or execute anything it downloads. HTTPS and SSH use the standard library and
+the system `ssh`, so there is no new dependency:
+
+```bash
+adkit fetch https://10.0.0.20/session.jsonl --output data/remote-session.jsonl
+adkit fetch s3://lab-loot/2026/report.json --sha256 <digest>
+adkit fetch ops@10.0.0.30:/var/log/adkit/lab.jsonl --transport ssh
+adkit fetch https://primary/report.json --mirror https://backup/report.json
+adkit fetch --list --json
+```
+
+- Objects land content-addressed under `data/intake/<sha256>` (`0600`) with one
+  redacted JSONL provenance line per fetch, so a mirrored or retried download
+  never duplicates bytes.
+- `--max-bytes` (25 MiB default), `--timeout`, `--retries` with backoff, and
+  `--sha256` verification bound what a remote endpoint can do to you.
+- TLS verification is on; `--insecure` prints a warning. Plain `http://` needs
+  `--allow-http` and is meant for an isolated lab segment. SSH checks host keys
+  unless `--trust-host` is explicit.
+- Secrets stay out of logs: signed-URL query strings are redacted, and tokens
+  come from `--token-env VAR` rather than argv.
 
 ### Browse and yank a command
 
@@ -190,7 +331,7 @@ host rewrite the ladder uses (`python3 getTGT.py` becomes the installed
 ### Yank a command with a keypress (Ctrl-G)
 
 ```bash
-adkit widget --shell zsh      # or bash
+adkit widget --shell zsh      # or bash / powershell
 ```
 
 Prints a widget that opens the picker and inserts the chosen command at the
@@ -209,6 +350,8 @@ from any directory. Change the keybinding by editing `bindkey '^G'` /
 ```bash
 adkit doctor
 adkit doctor --dc 192.168.56.10     # GOAD's first DC
+adkit doctor --json
+adkit validate --dc 192.168.56.10 --json
 ```
 
 Reports python/pyyaml/fzf/clipboard/index state, whether the PKINIT scripts
@@ -216,6 +359,20 @@ Reports python/pyyaml/fzf/clipboard/index state, whether the PKINIT scripts
 references — including the fallback templates (`certipy`, `impacket-rbcd`) —
 with its resolved path, and — with `--dc` — whether 88, 389 and 445
 answer. `--dc` takes a comma-separated list.
+
+`selfcheck` is the standalone proof rather than a tool inventory: Python,
+SQLite FTS5, index, config, data home, file-permission enforcement, lock
+backend, fzf, clipboard and shell, each PASS / WARN / FAIL. It exits 1 only on
+a hard failure, so it is safe to use as a post-install gate:
+
+```bash
+adkit selfcheck
+adkit selfcheck --json
+```
+
+A missing helper is a WARN with a fallback (for example `pick` falls back to
+`PATH`), and a bundled `bin/fzf` built for another OS is ignored instead of
+executed.
 
 ### Guided session (source -> sink)
 
@@ -248,13 +405,18 @@ the flags, and skips steps whose values you have not supplied.
 
 ```bash
 adkit web                     # http://127.0.0.1:8765
+adkit web --token s3cret      # open http://127.0.0.1:8765/?token=s3cret
+adkit web --allow-changes     # enable write/privilege Run buttons
 ```
 
 A local page (no display server needed) where you enter domain/DC/host and what
-you hold, then see the next transitions with one Run button per command. Output
-and parsed evidence appear below; when the evidence means a new credential, the
-page re-plans itself. It binds to loopback only and refuses any command that is
-not in the plan it just rendered.
+you hold, then see the next transitions with one Run button per command. Search
+uses the same index as the CLI. Output and parsed evidence appear below; when
+the evidence means a new credential, the page re-plans itself. It binds to
+loopback only, refuses any command that is not in the plan it just rendered,
+rejects cross-origin POSTs, caps request bodies at 64 KiB, and blocks
+write/privilege steps unless `--allow-changes` is set. `--targets` applies the
+same scope check as session.
 
 ### Validate every step against the lab
 
@@ -287,24 +449,64 @@ them into `sources/pkinit`, and the `pfx` steps resolve to that absolute path.
 adkit search certutil                      # LOLBAS + anything else that matches
 adkit search "reverse shell" -s gtfobins -c suid
 adkit search -k Download -p windows -n 30  # every Windows download primitive
-adkit search dcsync -s hacktricks
+adkit search dcsync -s hacktricks -s internal
+adkit search --mitre T1059 --sort name
+adkit search "reverse shell" --offset 15 -n 15
+adkit search certutil --exact --count-only
+adkit search certutil --dedupe             # one result per tool across sources
 adkit show python                          # every function + context variants
+adkit show gawk                            # resolves GTFOBins aliases
 adkit show certutil --json
 ```
+
+`--source`, `--context` and `--mitre` are repeatable; `--sort rank|name|source`,
+`--offset`, `--exact`, `--dedupe`, `--count-only` and the versioned `--json`
+contract make the output scriptable.
 
 - `-s/--source` `gtfobins|lolbas|wadcoms|hacktricks|payloads|internal|hackerrecipes`
 - `-p/--platform` `linux|windows`
 - `-k/--kind` technique kind (`shell`, `file-read`, `Download`, `AWL Bypass`, a doc heading, …)
 - `-c/--context` GTFOBins context (`sudo`, `suid`, `capabilities`, `unprivileged`)
 - `--have/--service/--attack` WADComs facets
+- `--tag` repeatable local tag filter
 - `--json` on `search`/`show`, `export` for the whole index
+
+Keep engagement-specific shortlists with local tags (stored in
+`data/tags.json`, never sent anywhere):
+
+```bash
+adkit tag add certipy adcs engagement
+adkit tag add nxc smb
+adkit tag list --json
+adkit search --tag adcs
+adkit tag remove certipy engagement
+```
 
 ### Housekeeping
 
 ```bash
 adkit stats                    # counts, commit pins, top technique kinds
+adkit stats --json             # same, machine-readable
+adkit facets --json
+adkit build                    # reuse the per-source parse cache
 adkit build --refresh          # git pull every source and rebuild
+adkit build --full             # ignore the parse cache
 adkit export -o data/ad.json   # machine-readable dump
+```
+
+Local sources live in `~/.local/share/adkit/plugins/*.yml` (or next to a
+checkout's `data/` sibling at `plugins/`). They are declarative — no Python is
+imported — and are indexed as their own `source`:
+
+```yaml
+source: my-lab
+entries:
+  - name: LabTool
+    platform: windows
+    description: Custom lab helper.
+    commands:
+      - kind: shell
+        command: LabTool.exe --enum
 ```
 
 ## What the index contains
@@ -345,22 +547,53 @@ labs, CTFs, your own VMs, or a signed engagement.
 ```
 ad-toolkit/
 ├── adkit.py                       # CLI, parsers, SQLite schema, ladder (stdlib + PyYAML)
+├── pyproject.toml                 # packaging + the `adkit` console script
+├── LICENSE                        # MIT
 ├── bin/fzf                        # bundled fzf binary
-├── docs/                          # README screenshots, captured from real runs
-├── .github/workflows/ci.yml       # py_compile + index-free smoke tests
+├── docs/                          # screenshots + ROADMAP.md
+├── tests/                         # pytest suite, needs no network or index
+├── .github/workflows/ci.yml       # unit tests on 3.10/3.12/3.13 + wheel build
 ├── sources/                       # shallow clones, gitignored
-└── data/adkit.db                  # generated index, gitignored
+├── scripts/                       # verify.sh quality gate, bench.py timings
+├── plugins/                       # optional declarative local sources
+└── data/                          # index, cache, runbook, sessions (gitignored)
 ```
 
 ## Tests
 
-CI runs on every push and pull request: `py_compile` over `adkit.py`, then the
-paths that need no index — `doctor`, the ladder with `--domain/--dc/--host`
-substitution, the `session --dry-run` plan, the runbook writer, and the
-missing-index error. The index itself is not built in CI because it needs
-~440 MB of cloned sources; `adkit stats` after a local `build` is the check for
-that side.
+`pytest` covers the parsers (GTFOBins, LOLBAS, WADComs, the markdown sources),
+the index build and queries, and the ladder logic — target substitution,
+placeholder filling, readiness verdicts and evidence parsing. It also covers
+the safety rails (redaction, shell quoting, origin/token checks, risk classes),
+search pagination/filters, pathfinding, session checkpoints and the session
+loop, the web UI's HTTP handlers (started on an ephemeral port), and report
+export.
+The parsers are exercised against a miniature source tree in
+`tests/conftest.py`, so the suite needs no network, no index and no ~440 MB of
+clones; the full index is still checked with `adkit stats` after a local
+`build`.
 
 ```bash
-python3 -m py_compile adkit.py && python3 adkit.py ad --have hash --next
+python3 -m pip install -e '.[dev]'
+bash scripts/verify.sh          # compile, lint, mypy, bandit, tests+coverage, smoke, docs, man page
+python3 -m pytest               # or just the tests
+python3 scripts/bench.py        # search/ladder/path timings (needs a built index)
+python3 scripts/bench.py --save  # record a baseline on the stable runner
+python3 scripts/bench.py --check # fail on >20% p50 regression vs the baseline
 ```
+
+`verify.sh` prints PASS/FAIL per check and treats a missing tool as
+NOT VERIFIED, never a pass. The coverage floor is 70% today (measured 79%); the
+gap map and rolling plan live in [docs/QUALITY.md](docs/QUALITY.md).
+
+CI runs the same gate on Python 3.10, 3.11, 3.12 and 3.13, plus the index-free
+CLI smoke tests (the ladder, `session --dry-run`, the runbook writer and the
+missing-index error), and builds and installs the wheel to check the console
+script and the XDG data directory.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The index is assembled at build time from
+third-party projects (GTFOBins, LOLBAS, WADComs, HackTricks,
+PayloadsAllTheThings, InternalAllTheThings, The Hacker Recipes); none of their
+content is redistributed here.

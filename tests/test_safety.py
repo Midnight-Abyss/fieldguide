@@ -1,0 +1,135 @@
+"""Guardrails: origin/token checks, redaction, quoting and runbook permissions."""
+from __future__ import annotations
+
+import os
+import stat
+import subprocess
+
+import pytest
+
+import adkit
+
+
+def test_web_origin_rejects_another_site():
+    assert adkit.web_origin_allowed(None, "127.0.0.1")
+    assert adkit.web_origin_allowed("http://127.0.0.1:8765", "127.0.0.1")
+    assert adkit.web_origin_allowed("http://localhost:8765", "127.0.0.1")
+    assert not adkit.web_origin_allowed("https://evil.example", "127.0.0.1")
+
+
+def test_web_token_is_optional_but_constant_time_checked():
+    assert adkit.web_token_ok(None, None)
+    assert adkit.web_token_ok("abc", "abc")
+    assert not adkit.web_token_ok("abc", "")
+    assert not adkit.web_token_ok("abc", "abd")
+
+
+def test_redact_known_password_and_hash_values():
+    cmd = ("nxc smb 10.0.0.1 -u svc -p 'hunter2' -H "
+           "aad3b435b51404eeaad3b435b51404ee:31d6cfe0d16ae931b73c59d7e0c089c0")
+    out = adkit.redact_command(cmd, {"password": "hunter2",
+                                     "hash": "31d6cfe0d16ae931b73c59d7e0c089c0"})
+    assert "hunter2" not in out
+    assert "31d6cfe0d16ae931b73c59d7e0c089c0" not in out
+
+
+def test_redact_documented_credential_slots_without_values():
+    assert "passw0rd" not in adkit.redact_command("tool -p 'passw0rd' host")
+    assert "passw0rd" not in adkit.redact_command("tool --password passw0rd host")
+    assert "s3cret" not in adkit.redact_command("nxc smb host -u svc:s3cret")
+    assert "s3cret" not in adkit.redact_command("tool 'test.local/svc:s3cret@host'")
+    assert "31d6cfe0d16ae931b73c59d7e0c089c0" not in adkit.redact_command(
+        "tool -hashes :31d6cfe0d16ae931b73c59d7e0c089c0")
+
+
+def test_fill_vars_escapes_a_password_inside_quotes():
+    cmd = "impacket-getTGT DOMAIN/svc:'PASS' -dc-ip DC"
+    filled, missing = adkit.fill_vars(cmd, {"domain": "lab.test", "user": "svc",
+                                            "password": "pa'ss;rm -rf /", "dc": "10.0.0.1"})
+    assert missing == []
+    # the quote is closed and reopened, so the shell sees one literal argument
+    assert "'pa'\\''ss;rm -rf /'" in filled
+    assert ";rm -rf /" not in filled.replace("'\\''ss;rm -rf /'", "")
+
+
+def test_fill_vars_quotes_a_bare_password_with_spaces():
+    cmd = "tool -p PASS host"
+    filled, _ = adkit.fill_vars(cmd, {"password": "two words"})
+    assert filled == "tool -p 'two words' host"
+
+
+@pytest.mark.parametrize("secret", [
+    "pa'ss",
+    'pa"ss',
+    "two words",
+    "semi;colon",
+    "$(id)",
+    "`id`",
+    "line\nbreak",
+    "tab\tbreak",
+    "back\\slash",
+    "$HOME",
+    "a&&b||c",
+    "-leading-dash",
+])
+@pytest.mark.parametrize("template", [
+    "tool -p PASS host",
+    "tool -p 'PASS' host",
+    'tool -p "PASS" host',
+])
+def test_hostile_passwords_stay_one_shell_argument(template, secret):
+    filled, missing = adkit.fill_vars(
+        template, {"password": secret, "host": "10.0.0.1"})
+    assert missing == []
+    # Parse with a real shell but never execute the tool: `set --` only splits
+    # words and expands, so a hostile secret must stay one literal argument.
+    proc = subprocess.run(
+        ["bash", "-c", f"set -- {filled}; printf '%s\\0' \"$@\""],
+        capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    argv = proc.stdout.split("\0")[:-1]
+    assert argv == ["tool", "-p", secret, "host"]
+
+
+def test_invalid_targets_are_refused_before_they_reach_the_ladder():
+    with pytest.raises(SystemExit, match="invalid domain"):
+        adkit.validate_target("lab.test; id", None, None)
+    with pytest.raises(SystemExit, match="invalid dc"):
+        adkit.validate_target("lab.test", "10.0.0.1; id", None)
+
+
+def test_risk_classes_and_safe_mode():
+    assert adkit.classify_risk("Username", "enumerate", ["nxc smb dc"]) == "read"
+    assert adkit.classify_risk("TGT", "request a ticket", ["getTGT"]) == "credential"
+    assert adkit.classify_risk("Hash", "shadow credentials", ["certipy shadow auto"]) == "write"
+    assert adkit.classify_risk("Hash", "dcsync", ["secretsdump -just-dc"]) == "privilege"
+    assert adkit.risk_allowed("credential")
+    assert not adkit.risk_allowed("privilege")
+    assert not adkit.risk_allowed("privilege", safe=True, allow_changes=True)
+    assert adkit.risk_allowed("privilege", allow_changes=True)
+
+
+def test_scope_accepts_cidrs_and_domain_suffixes():
+    scopes = ["192.168.56.0/24", "lab.test"]
+    assert adkit.in_scope("192.168.56.10", scopes)
+    assert adkit.in_scope("dc.lab.test", scopes)
+    assert adkit.in_scope("lab.test", scopes)
+    assert not adkit.in_scope("10.0.0.1", scopes)
+    assert adkit.scope_violation("lab.test", ["192.168.56.10"],
+                                 ["nxc smb 192.168.56.10"], scopes) is None
+    assert adkit.scope_violation("lab.test", ["10.0.0.1"], [], scopes) == "10.0.0.1"
+    assert adkit.scope_violation(None, [], ["nxc smb 10.0.0.1"], scopes) == "10.0.0.1"
+
+
+def test_new_runbook_is_private_and_appends_under_lock(tmp_path):
+    path = tmp_path / "runbook.md"
+    adkit.append_pick(path, "entry", "wadcoms", "technique", "tool -p 'secret' x")
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    assert mode == 0o600
+    body = path.read_text()
+    assert "<redacted>" in body and "secret" not in body
+
+    adkit.append_pick(path, "entry", "wadcoms", "technique", "second command")
+    body = path.read_text()
+    assert body.count("## ") == 2
+    assert "second command" in body

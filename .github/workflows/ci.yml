@@ -10,31 +10,37 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
-    name: compile + smoke
+  test:
+    name: py${{ matrix.python }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
 
-      - name: Install pyyaml
-        run: python3 -m pip install --upgrade pyyaml
+      - name: Install
+        run: python -m pip install --upgrade pip -e ".[dev]"
 
-      - name: Compile
-        run: python3 -m py_compile adkit.py
+      - name: Quality gate (lint, tests, coverage, man page)
+        run: bash scripts/verify.sh
 
       # The index lives in data/ and is built from ~440 MB of cloned sources,
       # so CI exercises the paths that need no index: the ladder, the runbook
       # writer, doctor, and the missing-index error.
       - name: Smoke tests
+        shell: bash
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
-          adkit() { python3 adkit.py "$@"; }
+          adkit() { python adkit.py "$@"; }
 
+          adkit --version | grep -q "adkit" || fail "no version output"
           adkit --help > /dev/null
           adkit ad --help > /dev/null
 
@@ -55,10 +61,68 @@ jobs:
           grep -q 'needs ca_ip' <<< "$out" || fail "session no longer flags ADCS placeholders"
 
           adkit ad --have hash --next --domain sevenkingdoms.local \
-                   --dc 192.168.56.10 --save --runbook /tmp/adkit-runbook.md > /dev/null
-          grep -q '^- \[ \]' /tmp/adkit-runbook.md || fail "runbook was not written"
+                   --dc 192.168.56.10 --save --runbook "$RUNNER_TEMP/adkit-runbook.md" > /dev/null
+          grep -q '^- \[ \]' "$RUNNER_TEMP/adkit-runbook.md" || fail "runbook was not written"
 
-          if adkit stats > /dev/null 2> /tmp/adkit-err; then
+          if adkit stats > /dev/null 2> "$RUNNER_TEMP/adkit-err"; then
             fail "stats should refuse to run without an index"
           fi
-          grep -q 'build' /tmp/adkit-err || fail "missing-index error no longer mentions build"
+          grep -q 'build' "$RUNNER_TEMP/adkit-err" || fail "missing-index error no longer mentions build"
+
+  windows:
+    name: windows paths + PowerShell widget
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: python -m pip install --upgrade pip -e ".[dev]"
+
+      # Full POSIX-first coverage runs on Linux; this job proves the paths,
+      # the config writer and the PowerShell widget work on Windows too.
+      - name: Path and widget smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          adkit --version | Select-String -Pattern "adkit" -Quiet
+          python -m pytest tests/test_cli.py -q
+          $widget = adkit widget --shell powershell
+          if ($widget -notmatch "PSConsoleReadLine") { throw "PowerShell widget marker missing" }
+
+  package:
+    name: build + install wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build --wheel
+
+      - name: Install it and run the console script
+        run: |
+          set -euo pipefail
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/adkit --version
+          /tmp/venv/bin/adkit doctor | grep -q '^python '
+          # run outside the checkout: a bare `python` there imports the
+          # repo's adkit.py and would mask the installed copy
+          cd /tmp
+          /tmp/venv/bin/python - <<'PY'
+          import adkit, pathlib
+          assert "site-packages" in adkit.__file__, adkit.__file__
+          home = adkit.data_home()
+          assert "site-packages" not in str(home), home
+          assert pathlib.Path(adkit.DB).parent.parent == home
+          print("data home:", home)
+          PY
