@@ -67,7 +67,7 @@ Most useful skills for this repo:
 | Tests | 190 unit/smoke tests, parser fixtures, safety cases, HTTP handler and session-loop tests, help snapshots, in-process command tests | fuzz/property corpus, mutation tests |
 | Coverage | measured at 79% | enforced floor 70, branch coverage, mutation testing |
 | Runtime hygiene | atomic index writes, private files | unclosed SQLite connections surface as `ResourceWarning`; no warning-as-error gate |
-| Security | redaction, quoting, origin/token/body guards, risk classes | `bandit`/`pip-audit`, dependency pin review, secret scan |
+| Security | redaction, quoting, origin/token/body guards, risk classes, bounded intake, automatic HTTP redirects refused | `bandit`/`pip-audit`, dependency pin review, secret scan |
 | Performance | repeatable benchmark, 20% p50 budget on a dedicated runner | index-build timing |
 | Release | wheel job, smoke tests, 3 Python versions | 3.11, checksum/signature, container, changelog |
 | Docs | README, roadmap, man page, help snapshot test, ADR log, docs gate | troubleshooting page |
@@ -75,6 +75,8 @@ Most useful skills for this repo:
 | Agent workflow | none | one verify command, stack mapping, "not verified" discipline |
 
 ## 3. Features grouped by importance, easiest first
+
+**Remote intake hardening:** HTTP(S) artifact fetches do not follow redirects automatically. This prevents a trusted URL from silently pivoting the local fetch process to another host or a private service. Supply the final artifact URL explicitly after reviewing a redirect.
 
 ### Q0 — Trust the gate (release blockers)
 
