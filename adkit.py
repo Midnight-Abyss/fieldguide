@@ -2583,9 +2583,18 @@ def fetch_http(url: str, headers: dict, timeout: float, max_bytes: int,
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         print("[fetch] warning: TLS verification disabled by --insecure", file=sys.stderr)
-    # The scheme is restricted above, and the final URL is re-checked below.
-    with urllib.request.urlopen(  # nosec B310
-            request, timeout=timeout, context=context) as response:
+    # Never follow redirects automatically: an otherwise trusted artifact URL
+    # must not silently turn into a request to loopback, link-local or metadata
+    # services. The operator can inspect and provide the final URL explicitly.
+    class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, new_url):
+            return None
+
+    opener = urllib.request.build_opener(
+        NoRedirectHandler,
+        urllib.request.HTTPSHandler(context=context),
+    )
+    with opener.open(request, timeout=timeout) as response:
         final_scheme = urlparse(response.geturl()).scheme.lower()
         if final_scheme == "http" and not allow_http:
             raise FetchError("redirected to plain http; refusing without --allow-http")
