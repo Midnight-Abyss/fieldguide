@@ -106,12 +106,14 @@ def test_command_verdict_ranks_windows_only_and_missing_tools():
     assert rank == 2 and label.startswith("missing ")
 
 
-def test_command_verdict_blocks_on_closed_ports():
+def test_command_verdict_blocks_on_closed_ports(monkeypatch):
+    monkeypatch.setattr(adkit.shutil, "which", lambda name: "/usr/bin/" + name)
     rank, label = adkit.command_verdict("impacket-psexec lab.test/u:p@10.0.0.1", {88})
     assert rank == 1 and "445" in label
 
 
-def test_command_verdict_accepts_a_command_whose_ports_are_open():
+def test_command_verdict_accepts_a_command_whose_ports_are_open(monkeypatch):
+    monkeypatch.setattr(adkit.shutil, "which", lambda name: "/usr/bin/" + name)
     cmd = "impacket-psexec lab.test/u:p@10.0.0.1"
     assert adkit.command_verdict(cmd, {135, 445}) == (0, "ready")
 

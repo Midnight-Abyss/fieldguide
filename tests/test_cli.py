@@ -48,16 +48,13 @@ def test_doctor_json_is_machine_readable():
     assert "tools" in payload and "index" in payload
 
 
-def test_validate_json_reports_transitions():
-    import json
+def test_validate_without_an_index_explains_how_to_build_one(tmp_path):
+    import os
 
-    out = run("validate", "--dc", "127.0.0.1", "--timeout", "0.05",
-              "--have", "hash", "--json")
-    payload = json.loads(out.stdout)
-    assert payload["schema_version"] == adkit.JSON_SCHEMA_VERSION
-    assert payload["dcs"][0]["dc"] == "127.0.0.1"
-    assert payload["dcs"][0]["transitions"]
-    assert all("risk" not in t for t in payload["dcs"][0]["transitions"])
+    env = dict(os.environ, ADKIT_HOME=str(tmp_path))
+    out = run("validate", "--dc", "127.0.0.1", "--timeout", "0.05", env=env)
+    assert out.returncode != 0
+    assert "build" in (out.stdout + out.stderr)
 
 
 def test_doctor_reports_python_and_fzf():
@@ -65,7 +62,6 @@ def test_doctor_reports_python_and_fzf():
     assert out.returncode == 0
     assert out.stdout.startswith("python ")
     assert "fzf " in out.stdout
-    assert "ladder tooling" in out.stdout
 
 
 def test_ladder_substitutes_the_lab_and_keeps_adcs_transitions():
@@ -86,7 +82,11 @@ def test_config_set_is_read_by_the_ladder(tmp_path):
     assert out.returncode == 0, out.stderr
     out = run("--config", str(cfg), "config", "set", "dc", "10.10.10.10")
     assert out.returncode == 0, out.stderr
-    assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
+    # chmod 0600 is real on POSIX; Windows has no equivalent and keeps the file
+    # readable by the owner, so only assert what the platform can enforce.
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(cfg).st_mode) == 0o600
+    assert "domain: lab.test" in cfg.read_text()
 
     ladder = run("--config", str(cfg), "ad", "--have", "hash", "--next")
     assert ladder.returncode == 0, ladder.stderr

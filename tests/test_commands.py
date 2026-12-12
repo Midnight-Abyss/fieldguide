@@ -87,10 +87,34 @@ def test_validate_json_reports_every_transition_as_blocked(cli, monkeypatch, cap
 
 def test_validate_text_mode_prints_readiness(cli, monkeypatch):
     monkeypatch.setattr(adkit, "port_open", lambda host, port, timeout: True)
+    monkeypatch.setattr(adkit.shutil, "which", lambda name: "/usr/bin/" + name)
     out = cli("validate", "--dc", "10.0.0.1", "--have", "hash")
     assert "DC 10.0.0.1" in out.out
     assert "ready" in out.out
     assert "hash      ->" in out.out
+
+
+def test_validate_json_reports_transitions(cli, monkeypatch):
+    import json
+
+    monkeypatch.setattr(adkit, "port_open", lambda host, port, timeout: True)
+    monkeypatch.setattr(adkit.shutil, "which", lambda name: "/usr/bin/" + name)
+    payload = json.loads(cli("validate", "--dc", "127.0.0.1", "--have", "hash",
+                             "--json").out)
+    assert payload["schema_version"] == adkit.JSON_SCHEMA_VERSION
+    assert payload["dcs"][0]["dc"] == "127.0.0.1"
+    assert payload["dcs"][0]["transitions"]
+    assert all("risk" not in t for t in payload["dcs"][0]["transitions"])
+
+
+def test_doctor_lists_ladder_tooling_once_an_index_exists(cli):
+    assert "ladder tooling" in cli("doctor").out
+    import json
+
+    payload = json.loads(cli("doctor", "--json").out)
+    assert payload["tools"]
+    assert {item["status"] for item in payload["tools"]} <= {"found", "missing",
+                                                            "windows-only"}
 
 
 def test_validate_without_dc_is_rejected(cli):
