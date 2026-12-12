@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,11 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path.startswith("/missing"):
             self.send_error(404)
+            return
+        if self.path.startswith("/redirect"):
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:1/metadata")
+            self.end_headers()
             return
         body = b"x" * 4096 if self.path.startswith("/big") else PAYLOAD
         self.send_response(200)
@@ -190,3 +196,16 @@ def test_output_copies_the_object_to_the_requested_path(server, tmp_path,
     adkit.cmd_fetch(args)
     assert target.read_bytes() == PAYLOAD
     assert target.stat().st_mode & 0o777 == 0o600
+
+
+def test_fetch_refuses_automatic_redirects_to_other_hosts(server):
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        adkit.fetch_http(
+            f"{server}/redirect",
+            headers={},
+            timeout=2,
+            max_bytes=1024,
+            insecure=False,
+            allow_http=True,
+        )
+    assert exc.value.code == 302
