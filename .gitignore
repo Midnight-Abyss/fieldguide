@@ -9,10 +9,9 @@ data/intake.jsonl
 __pycache__/
 build/
 dist/
-# local quality tooling and vendored skill stacks
+# local quality tooling
 .stacks/
 .venv-tools/
-.agents/skills/
 .coverage
 htmlcov/
 *.egg-info/
