@@ -305,8 +305,10 @@ adkit fetch --list --json
 - `--max-bytes` (25 MiB default), `--timeout`, `--retries` with backoff, and
   `--sha256` verification bound what a remote endpoint can do to you.
 - TLS verification is on; `--insecure` prints a warning. Plain `http://` needs
-  `--allow-http` and is meant for an isolated lab segment. SSH checks host keys
-  unless `--trust-host` is explicit.
+  `--allow-http` and is meant for an isolated lab segment. HTTP redirects are
+  refused rather than followed, so a URL cannot silently pivot the local fetch
+  process to another host or private service; inspect the redirect and provide
+  the final URL explicitly. SSH checks host keys unless `--trust-host` is explicit.
 - Secrets stay out of logs: signed-URL query strings are redacted, and tokens
   come from `--token-env VAR` rather than argv.
 
