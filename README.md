@@ -9,7 +9,7 @@ single SQLite index, and walks a curated credential ladder from *no credentials*
 to domain admin — printing every command rewritten for the tools actually
 installed on your box.
 
-[![CI](https://github.com/Midnight-Abyss/ad-for-dummies/actions/workflows/ci.yml/badge.svg)](https://github.com/Midnight-Abyss/ad-for-dummies/actions/workflows/ci.yml)
+[![CI](https://github.com/Midnight-Abyss/fieldguide/actions/workflows/ci.yml/badge.svg)](https://github.com/Midnight-Abyss/fieldguide/actions/workflows/ci.yml)
 ![python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)
 ![offline after build](https://img.shields.io/badge/network-offline%20after%20build-4c1)
 
@@ -18,7 +18,7 @@ installed on your box.
 ## Install
 
 ```bash
-pipx install git+https://github.com/Midnight-Abyss/ad-for-dummies.git
+pipx install git+https://github.com/Midnight-Abyss/fieldguide.git
 adkit build                     # clones the seven sources, builds the index
 adkit ad --have no_creds --next  # where to start
 ```
@@ -26,8 +26,8 @@ adkit ad --have no_creds --next  # where to start
 Or from a checkout if you want the bundled `fzf` (used by `adkit pick`):
 
 ```bash
-git clone https://github.com/Midnight-Abyss/ad-for-dummies.git
-cd ad-for-dummies
+git clone https://github.com/Midnight-Abyss/fieldguide.git
+cd Fieldguide
 python3 -m pip install --user pyyaml     # only Python dependency
 python3 adkit.py build
 python3 adkit.py ad --have no_creds --next
