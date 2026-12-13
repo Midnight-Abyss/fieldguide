@@ -1,4 +1,4 @@
-name: CI
+name: Fieldguide | Quality and Compatibility CI
 
 on:
   push:
