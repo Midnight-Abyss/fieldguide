@@ -1613,7 +1613,7 @@ def command_ip_literals(command: str):
         except ValueError:
             continue
         ipv6_matches.append((match.start(), match.end(), str(address)))
-    for start, end, address in ipv6_matches:
+    for _, _, address in ipv6_matches:
         yield address
     for match in IP_RE.finditer(command or ""):
         if any(start <= match.start() and end >= match.end()
