@@ -65,6 +65,8 @@ def test_web_search_uses_the_same_query_layer(indexed):
     assert payload["schema_version"] == adkit.JSON_SCHEMA_VERSION
     assert payload["count"] >= 1
     assert payload["results"][0]["name"] == "Certutil.exe"
+    assert payload["results"][0]["provenance"]["name"] == "lolbas"
+    assert payload["results"][0]["provenance"]["content_digest"]
     assert len(payload["results"]) <= 2
 
 
@@ -91,3 +93,4 @@ def test_count_only_and_json_contract(indexed, capsys):
     assert payload["count"] == 7
     assert payload["offset"] == 1
     assert len(payload["results"]) == 2
+    assert payload["results"][0]["provenance"]["revision"]
