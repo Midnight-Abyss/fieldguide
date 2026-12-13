@@ -152,5 +152,5 @@ def test_error_path_closes_the_connection_too(indexed):
 
 
 def test_built_index_passes_sqlite_integrity_check(indexed):
-    result = indexed.execute("PRAGMA integrity_check").fetchone()
-    assert result == ("ok",)
+    result = indexed.execute("PRAGMA integrity_check").fetchone()[0]
+    assert result == "ok"
