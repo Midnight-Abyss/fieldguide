@@ -138,3 +138,13 @@ def test_completion_and_facets_are_reachable_from_the_parser(cli):
     assert "complete -F _adkit" in cli("completion", "bash").out
     facets = json.loads(cli("facets", "--json").out)
     assert facets
+
+
+def test_export_includes_source_provenance(indexed, cli, tmp_path):
+    target = tmp_path / "offline-export.json"
+    cli("export", "--out", str(target))
+    payload = json.loads(target.read_text())
+    assert payload
+    assert all("provenance" in entry for entry in payload)
+    assert all(entry["provenance"]["content_digest"] for entry in payload)
+    assert all(entry["provenance"]["revision"] for entry in payload)
