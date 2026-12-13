@@ -429,3 +429,10 @@ checkout.
   one test per hostile-input class.
 - **Quality:** CI green on 3.10/3.11/3.12/3.13; wheel install smoke; web and
   session-execution paths covered.
+
+
+## Implementation update — 2026-12-13 (IPv6 scope enforcement)
+
+- Scope checks now inspect valid IPv6 literals in rendered commands as well as IPv4 literals and explicit endpoint/domain values.
+- IPv4-mapped IPv6 addresses are treated as one IPv6 target, avoiding a false out-of-scope result from separately matching the embedded IPv4 portion.
+- Regression coverage includes allowed and denied IPv6 CIDRs and mapped-address handling.
