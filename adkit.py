@@ -686,6 +686,9 @@ def build_index(refresh: bool = False, full: bool = False) -> None:
             ("commits", json.dumps({k: git_rev(SRC / k) for k in REPOS})),
         ])
         conn.commit()
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or integrity[0] != "ok":
+            raise RuntimeError("staged index failed SQLite integrity_check")
         total_techs = conn.execute("SELECT COUNT(*) FROM techniques").fetchone()[0]
     except BaseException:
         conn.close()
