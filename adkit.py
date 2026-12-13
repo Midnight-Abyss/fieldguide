@@ -1981,7 +1981,11 @@ def _write_private(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
     try:
-        os.fchmod(fd, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except (AttributeError, OSError):
+            # Windows permissions are governed by the file's inherited ACL.
+            pass
         with os.fdopen(fd, "w") as handle:
             handle.write(text)
         os.replace(tmp, path)
@@ -4349,7 +4353,9 @@ def cmd_import(args):
             raise RuntimeError("staged imported index failed SQLite integrity_check")
         connection.close()
         connection = None
-        with staging.open("rb") as staged_file:
+        # Flush through a read/write descriptor; Windows FlushFileBuffers
+        # requires write access to the underlying file handle.
+        with staging.open("rb+") as staged_file:
             os.fsync(staged_file.fileno())
         os.replace(staging, DB)
     except BaseException:
