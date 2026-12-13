@@ -135,3 +135,8 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - Added optional Ed25519 signing for exported offline bundles and independent trusted-public-key verification during import. Signing metadata includes an identifier derived from the public key; verification accepts a bounded set of trusted keys for rotation overlap.
 - Private key loading rejects symlinks, non-regular/oversized files and POSIX group/other permissions. Signed bundles are rejected without an explicit trusted key; supplying trusted keys rejects unsigned bundles. Existing SHA-256 checksum remains corruption detection, not authentication.
 - Added deterministic tests for trusted signer, untrusted signer, tampering, missing trust, duplicate/excessive trusted keys and unsafe private-key paths. Signing is available through the optional `security` extra.
+
+
+## Cloud experimentation plan — 2026-12-14
+
+A project-specific alternatives matrix and prioritized, non-linear implementation path is maintained in [docs/EXPERIMENTAL_ALTERNATIVES.md](docs/EXPERIMENTAL_ALTERNATIVES.md). The plan separates low-risk local contract work, opt-in cloud prototypes, and production-only validation. No paid AWS resources or external provider accounts were provisioned as part of this planning commit. Local/offline behavior remains the baseline; provider migrations require parity tests and explicit operational approval.
