@@ -98,3 +98,13 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - JSON exports now carry the matching source manifest record on every entry, including source URL, pinned revision, retrieval timestamp, content digest and recorded license metadata.
 - Legacy or malformed source manifests retain an explicit null provenance value; export does not fabricate source identity.
 - Added CLI regression coverage for exported revision and digest presence. Verified offline import with manifest validation remains open; this change only improves export evidence.
+
+
+## Implementation update — 2026-12-13 (verified offline index import)
+
+- Export now produces a versioned `adkit-offline-index` envelope containing schema version, export timestamp, complete source manifest and entries. A canonical JSON SHA-256 checksum detects accidental modification or truncation.
+- Import validates the checksum, exact supported upstream URLs, unique source-manifest records, revision/digest formats, retrieval timestamps, license metadata, and entry-to-manifest provenance consistency.
+- Duplicate JSON keys, malformed types, unsafe manifest license paths, oversized bundles, excessive entry/technique counts and oversized fields are rejected before database creation.
+- The importer reconstructs entries, techniques, FTS rows and metadata into a unique staging SQLite file; it runs `PRAGMA integrity_check`, fsyncs the staged database, then atomically replaces the active index. Failed validation/builds leave the existing index untouched.
+- Regression coverage includes export checksum/manifest, import round-trip and searchable FTS data, tampered content, a modified source URL with a recomputed checksum, duplicate JSON keys, and preservation of the prior index.
+- The checksum is an integrity/corruption check, not a signature or publisher-authentication mechanism. Imported bundles remain untrusted data and imported commands are never executed.
