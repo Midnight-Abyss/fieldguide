@@ -602,3 +602,23 @@ MIT — see [LICENSE](LICENSE). The index is assembled at build time from
 third-party projects (GTFOBins, LOLBAS, WADComs, HackTricks,
 PayloadsAllTheThings, InternalAllTheThings, The Hacker Recipes); none of their
 content is redistributed here.
+
+
+## Offline index transfer
+
+Create a portable, versioned JSON bundle from an existing index:
+
+```sh
+adkit export --out adkit-offline.json
+```
+
+On another machine, install the bundle without cloning sources or making network requests:
+
+```sh
+adkit import adkit-offline.json
+adkit search awk
+```
+
+Import validates the bundle format/version, its SHA-256 corruption checksum, all supported upstream source records, entry provenance consistency, and bounded entry/technique fields before building a temporary SQLite database. It runs SQLite `integrity_check` and atomically replaces the active index only after the staged database is complete. A failed import leaves the current index untouched.
+
+The checksum detects accidental corruption; it is not a digital signature and does not authenticate the bundle publisher. Obtain bundles through a trusted channel when provenance authenticity matters. Import is offline and does not execute imported commands.
