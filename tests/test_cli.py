@@ -33,7 +33,7 @@ def test_pyproject_and_module_agree_on_the_version():
 def test_help_lists_the_ad_ladder():
     out = run("--help")
     assert out.returncode == 0
-    for command in ("build", "search", "ad", "doctor", "validate", "session", "web"):
+    for command in ("build", "search", "ad", "doctor", "validate", "session", "web", "import"):
         assert command in out.stdout
 
 
