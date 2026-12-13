@@ -120,3 +120,11 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - Added versioned offline index bundles with source-manifest validation, SHA-256 corruption detection and atomic SQLite import.
 - Added cross-platform regression coverage for offline export/import, including Windows CI.
 - The bundle checksum is not a publisher signature; authenticity still depends on a trusted distribution channel.
+
+
+## Remaining release phases — 2026-12-14
+
+- **P0 — Bundle authenticity:** add optional Ed25519 signing and independent trusted-public-key verification to the existing offline bundle format. The current SHA-256 checksum detects corruption but does not authenticate the publisher.
+- **P1 — Source trust:** pin upstream revisions, retain license/provenance records, and reject unknown or mismatched sources before import.
+- **P2 — Operational integrity:** test import rollback, disk-full behavior, filesystem replacement semantics and Windows/macOS portability.
+- **P3 — Content safety:** preserve offline-by-default behavior, label imported commands as untrusted reference material, and never execute bundle content during import.
