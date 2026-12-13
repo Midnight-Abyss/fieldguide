@@ -5,6 +5,7 @@ coverage can see them.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -140,11 +141,88 @@ def test_completion_and_facets_are_reachable_from_the_parser(cli):
     assert facets
 
 
-def test_export_includes_source_provenance(indexed, cli, tmp_path):
+def test_export_includes_validated_source_manifest(indexed, cli, tmp_path):
     target = tmp_path / "offline-export.json"
     cli("export", "--out", str(target))
     payload = json.loads(target.read_text())
-    assert payload
-    assert all("provenance" in entry for entry in payload)
-    assert all(entry["provenance"]["content_digest"] for entry in payload)
-    assert all(entry["provenance"]["revision"] for entry in payload)
+    assert payload["format"] == adkit.OFFLINE_BUNDLE_FORMAT
+    assert payload["format_version"] == adkit.OFFLINE_BUNDLE_VERSION
+    assert payload["bundle_sha256"] == hashlib.sha256(
+        adkit._canonical_json({
+            key: value for key, value in payload.items() if key != "bundle_sha256"
+        })
+    ).hexdigest()
+    assert {item["name"] for item in payload["source_manifest"]} == set(adkit.REPOS)
+    assert payload["entries"]
+    assert all(entry["provenance"]["content_digest"] for entry in payload["entries"])
+    assert all(entry["provenance"]["revision"] for entry in payload["entries"])
+
+
+def test_import_round_trip_rebuilds_searchable_offline_index(indexed, cli, tmp_path,
+                                                              monkeypatch):
+    bundle = tmp_path / "offline-export.json"
+    cli("export", "--out", str(bundle))
+    restored_db = tmp_path / "restored" / "adkit.db"
+    monkeypatch.setattr(adkit, "DB", restored_db)
+    cli("import", str(bundle))
+
+    conn = adkit.connect()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM entries").fetchone()[0] > 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM fts WHERE fts MATCH 'awk'"
+        ).fetchone()[0] > 0
+        meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+        assert meta["imported_bundle_sha256"]
+        assert len(json.loads(meta["source_manifest"])) == len(adkit.REPOS)
+    finally:
+        adkit.release(conn)
+
+
+def test_import_rejects_checksum_tampering_without_replacing_existing_index(
+    indexed, cli, tmp_path, monkeypatch
+):
+    bundle = tmp_path / "offline-export.json"
+    cli("export", "--out", str(bundle))
+    restored_db = tmp_path / "restored" / "adkit.db"
+    monkeypatch.setattr(adkit, "DB", restored_db)
+    cli("import", str(bundle))
+    before = hashlib.sha256(restored_db.read_bytes()).hexdigest()
+
+    payload = json.loads(bundle.read_text())
+    payload["entries"][0]["name"] = "tampered-entry"
+    bundle.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(SystemExit, match="checksum verification failed"):
+        cli("import", str(bundle))
+    assert hashlib.sha256(restored_db.read_bytes()).hexdigest() == before
+
+
+def test_import_rejects_untrusted_source_manifest_without_replacing_index(
+    indexed, cli, tmp_path, monkeypatch
+):
+    bundle = tmp_path / "offline-export.json"
+    cli("export", "--out", str(bundle))
+    restored_db = tmp_path / "restored" / "adkit.db"
+    monkeypatch.setattr(adkit, "DB", restored_db)
+    cli("import", str(bundle))
+    before = hashlib.sha256(restored_db.read_bytes()).hexdigest()
+
+    payload = json.loads(bundle.read_text())
+    payload["source_manifest"][0]["source_url"] = "https://attacker.invalid/repo.git"
+    payload["bundle_sha256"] = hashlib.sha256(
+        adkit._canonical_json({
+            key: value for key, value in payload.items() if key != "bundle_sha256"
+        })
+    ).hexdigest()
+    bundle.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(SystemExit, match="source URL"):
+        cli("import", str(bundle))
+    assert hashlib.sha256(restored_db.read_bytes()).hexdigest() == before
+
+
+def test_import_rejects_duplicate_json_keys(tmp_path):
+    bundle = tmp_path / "duplicate-keys.json"
+    bundle.write_text('{"format":"adkit-offline-index","format":"other"}',
+                      encoding="utf-8")
+    with pytest.raises(SystemExit, match="duplicate JSON object key"):
+        adkit.cmd_import(type("Args", (), {"bundle": str(bundle)})())
