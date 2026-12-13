@@ -3113,7 +3113,6 @@ def tail_lines(text: str, limit: int = 40) -> str:
     return "\n".join([f"\u2026 {len(lines) - limit} earlier line(s)"] + lines[-limit:])
 
 
-@closes_connections
 DEFAULT_AUTONOMOUS_MAX_STEPS = 25
 
 
@@ -3123,6 +3122,7 @@ def effective_max_steps(requested, autonomous: bool) -> int:
     return DEFAULT_AUTONOMOUS_MAX_STEPS if autonomous and limit <= 0 else limit
 
 
+@closes_connections
 def cmd_session(args):
     """Walk the ladder, run each step, feed the output back, advance to the goal."""
     if args.safe and args.allow_changes:
