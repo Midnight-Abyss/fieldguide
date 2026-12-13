@@ -4055,12 +4055,18 @@ def cmd_stats(args):
 @closes_connections
 def cmd_export(args):
     conn = connect()
+    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+    manifest = json.loads(meta.get("source_manifest", "[]"))
+    provenance_by_source = {
+        item.get("name"): item for item in manifest if isinstance(item, dict)
+    }
     out = []
     for row in conn.execute("SELECT * FROM entries ORDER BY source, name"):
         out.append({
             "source": row["source"], "name": row["name"],
             "platform": row["platform"], "description": row["description"],
             "meta": json.loads(row["meta"] or "{}"),
+            "provenance": provenance_by_source.get(row["source"]),
             "techniques": [dict(t) for t in techs_for(conn, row["id"])],
         })
     text = json.dumps(out, indent=2)
