@@ -68,3 +68,11 @@ Use independent vertical slices rather than a rigid waterfall:
 - No secrets, session databases, customer data or generated runtime indexes are committed.
 - Any command execution path must be opt-in, previewable, scoped and auditable.
 - A release is complete only when index integrity, source provenance, offline behavior and command-safety tests pass.
+
+
+## Implementation update — 2026-12-13
+
+### SQLite index integrity
+- Run SQLite integrity_check against the staged index before replacing the active database, preserving the existing index if validation fails.
+
+This slice is committed to `main`. CI and regression-test status are tracked in the implementation batch report; unresolved higher-priority roadmap items remain open.
