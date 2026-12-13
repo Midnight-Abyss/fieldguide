@@ -629,7 +629,7 @@ The checksum detects accidental corruption; it is not a digital signature and do
 Offline exports can optionally be authenticated with an Ed25519 publisher key. Install the signing extra:
 
 ```sh
-pip install 'adkit[security]'
+pip install '.[security]'
 adkit export --out adkit-bundle.json --signing-private-key ./publisher-private.pem
 adkit import adkit-bundle.json --trusted-public-key ./publisher-public.pem
 ```
