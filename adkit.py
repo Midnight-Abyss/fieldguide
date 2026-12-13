@@ -1601,6 +1601,28 @@ def risk_allowed(risk: str, safe: bool = False, allow_changes: bool = False) -> 
 
 
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+IPV6_CANDIDATE_RE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:]{2,}(?![0-9A-Fa-f:])")
+
+
+def command_ip_literals(command: str):
+    """Yield valid IPv4/IPv6 literals from a command without double-counting mapped IPv4."""
+    ipv6_matches = []
+    for match in IPV6_CANDIDATE_RE.finditer(command or ""):
+        try:
+            address = ipaddress.IPv6Address(match.group(0))
+        except ValueError:
+            continue
+        ipv6_matches.append((match.start(), match.end(), str(address)))
+    for start, end, address in ipv6_matches:
+        yield address
+    for match in IP_RE.finditer(command or ""):
+        if any(start <= match.start() and end >= match.end()
+               for start, end, _ in ipv6_matches):
+            continue
+        try:
+            yield str(ipaddress.IPv4Address(match.group(0)))
+        except ValueError:
+            continue
 
 
 def parse_scopes(value: str | None) -> list:
@@ -1635,7 +1657,7 @@ def scope_violation(domain: str | None, endpoints: list, commands: list,
         if not in_scope(endpoint, scopes):
             return endpoint
     for cmd in commands:
-        for ip in IP_RE.findall(cmd or ""):
+        for ip in command_ip_literals(cmd or ""):
             if not in_scope(ip, scopes):
                 return ip
     return None
