@@ -1,0 +1,70 @@
+# Fieldguide Engineering Roadmap
+
+## Objective
+
+Make Fieldguide a dependable offline reference and assessment workflow for authorized Active Directory labs. Preserve its offline-first model: source ingestion may use the network during an explicit build/update, while search and reference workflows remain usable offline. Never turn reference material into unattended attack execution.
+
+## Reconnaissance baseline
+
+The current README documents:
+- Seven upstream knowledge sources indexed into SQLite/FTS5.
+- Offline search and credential-ladder guidance after the index is built.
+- Tool-aware command rewriting and environment/profile configuration.
+- Optional session execution and local run logging.
+- Generated shell completion and a packaged CLI.
+
+The following gaps are engineering targets, not claims that the features are entirely absent. Confirm each against implementation and tests before changing behavior.
+
+## Priority map — easiest to hardest within each tier
+
+### P0 — Safety, integrity and correctness
+
+1. Expand deterministic tests for CLI parsing, configuration precedence, profile isolation and path handling.
+2. Audit every command-rendering path for shell injection, unsafe quoting, untrusted source text and platform-specific argument handling. Prefer argument-vector execution over shell interpolation.
+3. Make session execution preview the exact command and target, require explicit per-session approval, and keep non-executing reference commands as the default. Redact secrets from logs.
+4. Make index builds atomic: build into a temporary database, run SQLite integrity and schema checks, then replace the active index only after validation. Preserve the last known-good index on failure.
+5. Pin each source snapshot to a revision or content digest; record source URL, revision, retrieval time, license metadata and digest in a manifest.
+6. Add a safe recovery path for interrupted builds and malformed or incompatible local databases.
+
+### P1 — Knowledge quality and evidence
+
+1. Attach source provenance and revision metadata to search results and exported entries.
+2. Add source freshness reporting and explicit stale/missing-source states.
+3. Improve search ranking and add useful filters for source, platform, technique and tool availability.
+4. Model credential-ladder transitions as explicit prerequisites, expected evidence, decision branches and stop conditions.
+5. Validate command substitutions against fixtures for domain, DC, host, username and credential state; never silently emit unresolved placeholders.
+
+### P2 — Workflow usability and portability
+
+1. Improve profile validation, diagnostics and actionable error messages.
+2. Add reproducible offline index export/import with manifest verification.
+3. Add compatibility tests for supported Python versions, Linux distributions and shells.
+4. Add structured session reports with timestamps, command provenance, exit status and redaction.
+5. Improve accessibility and terminal UX without changing command semantics.
+
+### P3 — Extensibility and advanced capabilities
+
+1. Define a versioned source-adapter interface with bounded parsing and deterministic normalization.
+2. Support optional signed source bundles for air-gapped environments.
+3. Add source-diff review and curated update approval before replacing a trusted offline index.
+4. Add extension hooks only after plugin permissions, provenance and execution boundaries are specified.
+
+## Non-linear implementation workflow
+
+Use independent vertical slices rather than a rigid waterfall:
+
+1. Select the smallest unblocked task with high risk reduction or user value.
+2. Reproduce the behavior with a deterministic fixture before changing implementation.
+3. Implement the complete slice, including error paths and regression tests.
+4. Run focused tests, then the full test suite and package/build checks.
+5. Update the README or this roadmap only when observed behavior changes.
+6. Commit directly to main after validation. Keep each commit narrow and attributable.
+7. If a source provider, platform or integration is blocked, continue independent CLI, SQLite, provenance or test work.
+
+## Safety and release gates
+
+- CI must never execute active AD reconnaissance, credential operations or user-supplied commands.
+- Tests use synthetic lab domains, fake credentials and mocked subprocesses.
+- No secrets, session databases, customer data or generated runtime indexes are committed.
+- Any command execution path must be opt-in, previewable, scoped and auditable.
+- A release is complete only when index integrity, source provenance, offline behavior and command-safety tests pass.
