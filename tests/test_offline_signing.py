@@ -1,0 +1,94 @@
+import hashlib
+import json
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from adkit import (
+    _canonical_json,
+    _sign_offline_payload,
+    _verify_offline_bundle_signature,
+)
+
+
+def _keypair(tmp_path, name="publisher"):
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key()
+    private_path = tmp_path / f"{name}-private.pem"
+    public_path = tmp_path / f"{name}-public.pem"
+    private_path.write_bytes(private.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ))
+    private_path.chmod(0o600)
+    public_path.write_bytes(public.public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ))
+    return private_path, public_path
+
+
+def _signed_bundle(payload, private_path):
+    signature = _sign_offline_payload(payload, private_path)
+    signed_payload = {**payload, "bundle_signature": signature}
+    return {
+        **signed_payload,
+        "bundle_sha256": hashlib.sha256(_canonical_json(signed_payload)).hexdigest(),
+    }
+
+
+def test_offline_bundle_signature_verifies_with_independent_trusted_key(tmp_path):
+    private, public = _keypair(tmp_path)
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+    _verify_offline_bundle_signature(bundle, [public])
+
+
+def test_offline_bundle_signature_rejects_tampering_and_untrusted_key(tmp_path):
+    private, public = _keypair(tmp_path, "trusted")
+    _other_private, other_public = _keypair(tmp_path, "other")
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+
+    with pytest.raises(ValueError, match="not in the trusted key set"):
+        _verify_offline_bundle_signature(bundle, [other_public])
+
+    tampered = {**bundle, "entries": [{"source": "attacker"}]}
+    with pytest.raises(ValueError, match="signature verification failed"):
+        _verify_offline_bundle_signature(tampered, [public])
+
+
+def test_signed_bundle_requires_trusted_key_and_unsigned_bundle_rejects_required_trust(tmp_path):
+    private, public = _keypair(tmp_path)
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+    with pytest.raises(ValueError, match="requires 1 to 16 trusted"):
+        _verify_offline_bundle_signature(bundle)
+    with pytest.raises(ValueError, match="bundle is unsigned"):
+        _verify_offline_bundle_signature(payload, [public])
+
+
+def test_offline_bundle_rejects_duplicate_and_excessive_trusted_keys(tmp_path):
+    private, public = _keypair(tmp_path)
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+    with pytest.raises(ValueError, match="duplicate trusted signing key"):
+        _verify_offline_bundle_signature(bundle, [public, public])
+    with pytest.raises(ValueError, match="1 to 16"):
+        _verify_offline_bundle_signature(bundle, [public] * 17)
+
+
+def test_signing_key_loader_rejects_symlinks_and_insecure_private_permissions(tmp_path):
+    private, public = _keypair(tmp_path)
+    from adkit import _read_signing_key
+
+    alias = tmp_path / "private-alias.pem"
+    alias.symlink_to(private)
+    with pytest.raises(ValueError, match="symbolic links"):
+        _read_signing_key(alias, private=True)
+
+    private.chmod(0o644)
+    with pytest.raises(ValueError, match="owner-only"):
+        _read_signing_key(private, private=True)
