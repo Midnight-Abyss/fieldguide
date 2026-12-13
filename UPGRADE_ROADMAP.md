@@ -91,3 +91,10 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - Added source provenance to JSON search and local web-search results, including source URL, pinned revision, retrieval timestamp, content digest, and recorded license metadata.
 - Provenance is read from the index build manifest; legacy or malformed indexes return an explicit null provenance value rather than fabricating source metadata.
 - Added regression assertions for CLI JSON and web-search provenance.
+
+
+## Implementation update — 2026-12-13 (export provenance)
+
+- JSON exports now carry the matching source manifest record on every entry, including source URL, pinned revision, retrieval timestamp, content digest and recorded license metadata.
+- Legacy or malformed source manifests retain an explicit null provenance value; export does not fabricate source identity.
+- Added CLI regression coverage for exported revision and digest presence. Verified offline import with manifest validation remains open; this change only improves export evidence.
