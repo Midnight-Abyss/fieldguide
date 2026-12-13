@@ -133,3 +133,22 @@ def test_new_runbook_is_private_and_appends_under_lock(tmp_path):
     body = path.read_text()
     assert body.count("## ") == 2
     assert "second command" in body
+
+
+
+def test_scope_enforcement_covers_ipv6_literals_and_cidrs():
+    scopes = ["2001:db8::/64"]
+    assert adkit.in_scope("2001:db8::10", scopes)
+    assert adkit.scope_violation(
+        None, ["2001:db8::10"], ["nxc smb [2001:db8::10]"], scopes
+    ) is None
+    assert adkit.scope_violation(
+        None, [], ["nxc smb 2001:db9::10"], scopes
+    ) == "2001:db9::10"
+
+
+def test_scope_enforcement_handles_ipv4_mapped_ipv6_without_false_ipv4_hit():
+    scopes = ["::ffff:192.0.2.0/120"]
+    assert adkit.scope_violation(
+        None, [], ["tool --target ::ffff:192.0.2.10"], scopes
+    ) is None
