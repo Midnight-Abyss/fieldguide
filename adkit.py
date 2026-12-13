@@ -529,18 +529,81 @@ def _load_cache(value):
     return value
 
 
+def git_revision(root: Path) -> str:
+    """Return the full immutable commit revision for a Git-backed source."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def git_tree_digest(root: Path) -> str:
+    """Return the content-addressed Git tree digest for a source snapshot."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD^{tree}"],
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def source_fingerprint(root: Path) -> str:
     if (root / ".git").exists():
-        return git_rev(root)
-    # a cache fingerprint, not a security boundary
-    digest = hashlib.sha1(usedforsecurity=False)
+        return git_tree_digest(root) or git_revision(root)
+    # Non-Git fixtures and imported source bundles use a content digest.
+    digest = hashlib.sha256()
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        if ".git" in path.parts:
+            continue
         try:
-            stat = path.stat()
+            relative = path.relative_to(root).as_posix().encode("utf-8")
+            digest.update(len(relative).to_bytes(8, "big"))
+            digest.update(relative)
+            with path.open("rb") as source_file:
+                for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
         except OSError:
             continue
-        digest.update(f"{path.relative_to(root)}:{stat.st_size}:{stat.st_mtime_ns}".encode())
     return digest.hexdigest()
+
+
+def source_provenance(name: str, retrieved_at: str) -> dict:
+    """Describe the exact source snapshot used to construct the offline index."""
+    root = SRC / name
+    license_files = []
+    if root.exists():
+        for path in sorted(
+            p for p in root.rglob("*")
+            if p.is_file() and p.name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))
+        ):
+            try:
+                license_files.append({
+                    "path": path.relative_to(root).as_posix(),
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                })
+            except OSError:
+                continue
+    revision = git_revision(root) if root.exists() else "unknown"
+    content_digest = git_tree_digest(root) if root.exists() else ""
+    if not content_digest and root.exists():
+        content_digest = source_fingerprint(root)
+    return {
+        "name": name,
+        "source_url": REPOS[name],
+        "revision": revision,
+        "retrieved_at": retrieved_at,
+        "content_digest": content_digest or "unavailable",
+        "license_metadata": {
+            "status": "recorded" if license_files else "not-found",
+            "files": license_files,
+        },
+    }
 
 
 def load_cached(name: str, loader, full: bool = False):
@@ -680,10 +743,16 @@ def build_index(refresh: bool = False, full: bool = False) -> None:
 
         conn.executemany("INSERT INTO facets(fkind, key, label, description) VALUES (?,?,?,?)",
                          facets)
+        built_at = datetime.now(timezone.utc)
+        retrieved_at = built_at.isoformat()
         conn.executemany("INSERT INTO meta(key, value) VALUES (?,?)", [
             ("schema_version", str(SCHEMA_VERSION)),
-            ("built_at", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")),
+            ("built_at", built_at.strftime("%Y-%m-%d %H:%M UTC")),
             ("commits", json.dumps({k: git_rev(SRC / k) for k in REPOS})),
+            ("source_manifest", json.dumps(
+                [source_provenance(name, retrieved_at) for name in REPOS],
+                sort_keys=True,
+            )),
         ])
         conn.commit()
         integrity = conn.execute("PRAGMA integrity_check").fetchone()
