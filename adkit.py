@@ -860,6 +860,26 @@ def fetch(conn, query=None):
     return rows
 
 
+def source_provenance(conn, source):
+    """Return the build-time provenance record for one indexed source."""
+    row = conn.execute(
+        "SELECT value FROM meta WHERE key = 'source_manifest'"
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        manifest = json.loads(row["value"])
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(manifest, list):
+        return None
+    return next(
+        (item for item in manifest
+         if isinstance(item, dict) and item.get("name") == source),
+        None,
+    )
+
+
 def techs_for(conn, eid):
     return conn.execute(
         "SELECT * FROM techniques WHERE entry_id = ? ORDER BY id", (eid,)
@@ -1269,6 +1289,7 @@ def cmd_search(args):
                 "source": r["source"], "name": r["name"],
                 "platform": r["platform"], "description": r["description"],
                 "meta": json.loads(r["meta"] or "{}"),
+                "provenance": source_provenance(conn, r["source"]),
             } for r in page],
         }, indent=2))
         return
@@ -3788,12 +3809,13 @@ def web_search(query: str, limit: int = 10) -> dict:
                            kind=None, context=None, mitre=None, have=None,
                            service=None, attack=None, exact=False, sort="rank")
     rows = query_rows(conn, args)
+    results = [{"id": r["id"], "source": r["source"], "name": r["name"],
+                "platform": r["platform"], "description": r["description"],
+                "provenance": source_provenance(conn, r["source"])}
+               for r in rows[:max(1, min(limit, 50))]]
     conn.close()
     return {"schema_version": JSON_SCHEMA_VERSION, "count": len(rows),
-            "results": [{"id": r["id"], "source": r["source"], "name": r["name"],
-                         "platform": r["platform"],
-                         "description": r["description"]}
-                        for r in rows[:max(1, min(limit, 50))]]}
+            "results": results}
 
 
 def web_plan(have, domain, dc, host, service=None, values=None):
