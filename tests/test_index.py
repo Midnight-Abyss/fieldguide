@@ -36,6 +36,18 @@ def test_build_index_records_freshness_metadata(indexed):
     assert set(json.loads(meta["commits"])) == set(adkit.REPOS)
 
 
+def test_build_index_records_source_provenance(indexed):
+    meta = dict(indexed.execute("SELECT key, value FROM meta").fetchall())
+    manifest = json.loads(meta["source_manifest"])
+    assert {item["name"] for item in manifest} == set(adkit.REPOS)
+    for item in manifest:
+        assert item["source_url"] == adkit.REPOS[item["name"]]
+        assert item["revision"]
+        assert item["retrieved_at"].endswith("+00:00")
+        assert len(item["content_digest"]) == 64
+        assert item["license_metadata"]["status"] in {"recorded", "not-found"}
+
+
 def test_fts_finds_an_entry_by_its_command(indexed):
     rows = adkit.fetch(indexed, "urlcache")
     assert [r["name"] for r in rows] == ["Certutil.exe"]
