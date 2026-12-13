@@ -84,3 +84,10 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - Non-Git source snapshots use a deterministic SHA-256 content fingerprint instead of the previous path/size/mtime SHA-1 cache fingerprint.
 - License status is explicit: available license metadata is hashed and listed; absent files are marked `not-found` rather than inferred.
 - Added regression coverage for manifest completeness and digest shape. Fieldguide quality/compatibility CI run 25 passed across Python 3.10–3.13, Windows path/PowerShell checks, and wheel build/install.
+
+
+## Implementation update — 2026-12-13 (search provenance)
+
+- Added source provenance to JSON search and local web-search results, including source URL, pinned revision, retrieval timestamp, content digest, and recorded license metadata.
+- Provenance is read from the index build manifest; legacy or malformed indexes return an explicit null provenance value rather than fabricating source metadata.
+- Added regression assertions for CLI JSON and web-search provenance.
