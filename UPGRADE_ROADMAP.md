@@ -128,3 +128,10 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - **P1 — Source trust:** pin upstream revisions, retain license/provenance records, and reject unknown or mismatched sources before import.
 - **P2 — Operational integrity:** test import rollback, disk-full behavior, filesystem replacement semantics and Windows/macOS portability.
 - **P3 — Content safety:** preserve offline-by-default behavior, label imported commands as untrusted reference material, and never execute bundle content during import.
+
+
+## Implementation update — 2026-12-14 (offline bundle authenticity)
+
+- Added optional Ed25519 signing for exported offline bundles and independent trusted-public-key verification during import. Signing metadata includes an identifier derived from the public key; verification accepts a bounded set of trusted keys for rotation overlap.
+- Private key loading rejects symlinks, non-regular/oversized files and POSIX group/other permissions. Signed bundles are rejected without an explicit trusted key; supplying trusted keys rejects unsigned bundles. Existing SHA-256 checksum remains corruption detection, not authentication.
+- Added deterministic tests for trusted signer, untrusted signer, tampering, missing trust, duplicate/excessive trusted keys and unsafe private-key paths. Signing is available through the optional `security` extra.
