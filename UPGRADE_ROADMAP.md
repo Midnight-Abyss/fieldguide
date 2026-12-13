@@ -113,3 +113,10 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 ### Offline import portability follow-up
 - The importer now fsyncs the staged SQLite database through a read/write file handle, matching Windows flush semantics. Private file-mode application tolerates platforms without `os.fchmod`, relying on inherited Windows ACLs.
 - Expanded the Windows CI job to run the in-process command suite, including export/import round-trip and failed-import preservation tests, in addition to CLI smoke tests.
+
+
+## Release note — adkit 0.6.0
+
+- Added versioned offline index bundles with source-manifest validation, SHA-256 corruption detection and atomic SQLite import.
+- Added cross-platform regression coverage for offline export/import, including Windows CI.
+- The bundle checksum is not a publisher signature; authenticity still depends on a trusted distribution channel.
