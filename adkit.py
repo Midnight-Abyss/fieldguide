@@ -4052,29 +4052,318 @@ def cmd_stats(args):
         print(f"  {row['count']:>5}  {row['kind']}")
 
 
+OFFLINE_BUNDLE_FORMAT = "adkit-offline-index"
+OFFLINE_BUNDLE_VERSION = 1
+OFFLINE_IMPORT_MAX_BYTES = 512 * 1024 * 1024
+OFFLINE_IMPORT_MAX_ENTRIES = 250_000
+OFFLINE_IMPORT_MAX_TECHNIQUES = 2_000_000
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_GIT_OBJECT_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def _canonical_json(value: dict) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def _bundle_string(value, field_name: str, maximum: int,
+                   allow_empty: bool = True) -> str:
+    if not isinstance(value, str) or len(value) > maximum:
+        raise ValueError(f"invalid {field_name}: expected a string up to {maximum} characters")
+    if not allow_empty and not value.strip():
+        raise ValueError(f"invalid {field_name}: value must not be empty")
+    if "\x00" in value:
+        raise ValueError(f"invalid {field_name}: NUL bytes are not accepted")
+    return value
+
+
+def _validate_source_manifest(manifest) -> dict:
+    if not isinstance(manifest, list) or len(manifest) != len(REPOS):
+        raise ValueError("source manifest must contain exactly one record per supported source")
+    validated = {}
+    for item in manifest:
+        if not isinstance(item, dict):
+            raise ValueError("source manifest records must be objects")
+        name = item.get("name")
+        if not isinstance(name, str) or name not in REPOS or name in validated:
+            raise ValueError("source manifest contains an unknown or duplicate source")
+        if item.get("source_url") != REPOS[name]:
+            raise ValueError(f"source URL does not match the configured upstream for {name}")
+        revision = item.get("revision")
+        if not isinstance(revision, str) or not (
+            revision == "unknown" or _GIT_OBJECT_RE.fullmatch(revision)
+        ):
+            raise ValueError(f"invalid source revision for {name}")
+        digest = item.get("content_digest")
+        if not isinstance(digest, str) or not (
+            digest == "unavailable" or _GIT_OBJECT_RE.fullmatch(digest)
+            or _SHA256_RE.fullmatch(digest)
+        ):
+            raise ValueError(f"invalid source content digest for {name}")
+        retrieved_at = item.get("retrieved_at")
+        if not isinstance(retrieved_at, str):
+            raise ValueError(f"invalid source retrieval timestamp for {name}")
+        try:
+            datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"invalid source retrieval timestamp for {name}") from exc
+        license_meta = item.get("license_metadata")
+        if not isinstance(license_meta, dict) or license_meta.get("status") not in (
+            "recorded", "not-found"
+        ) or not isinstance(license_meta.get("files"), list):
+            raise ValueError(f"invalid license metadata for {name}")
+        if license_meta["status"] == "recorded" and not license_meta["files"]:
+            raise ValueError(f"recorded license metadata has no files for {name}")
+        if license_meta["status"] == "not-found" and license_meta["files"]:
+            raise ValueError(f"not-found license metadata contains files for {name}")
+        for license_file in license_meta["files"]:
+            if not isinstance(license_file, dict):
+                raise ValueError(f"invalid license file record for {name}")
+            path = _bundle_string(license_file.get("path"), "license path", 2048, False)
+            if path.startswith("/") or "\\" in path or any(
+                part in ("", ".", "..") for part in path.split("/")
+            ):
+                raise ValueError(f"unsafe license path in source manifest for {name}")
+            if not isinstance(license_file.get("sha256"), str) or not _SHA256_RE.fullmatch(
+                license_file["sha256"]
+            ):
+                raise ValueError(f"invalid license digest for {name}")
+        validated[name] = item
+    if set(validated) != set(REPOS):
+        raise ValueError("source manifest is missing one or more supported sources")
+    return validated
+
+
+def _validate_offline_bundle(bundle: dict) -> tuple[list, dict, dict]:
+    if not isinstance(bundle, dict) or bundle.get("format") != OFFLINE_BUNDLE_FORMAT:
+        raise ValueError("unsupported offline bundle format")
+    if bundle.get("format_version") != OFFLINE_BUNDLE_VERSION:
+        raise ValueError("unsupported offline bundle version")
+    if bundle.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("offline bundle schema version is not supported")
+    checksum = bundle.get("bundle_sha256")
+    if not isinstance(checksum, str) or not _SHA256_RE.fullmatch(checksum):
+        raise ValueError("offline bundle checksum is missing or malformed")
+    payload = {key: value for key, value in bundle.items() if key != "bundle_sha256"}
+    actual_checksum = hashlib.sha256(_canonical_json(payload)).hexdigest()
+    if not hmac.compare_digest(checksum, actual_checksum):
+        raise ValueError("offline bundle checksum verification failed")
+    exported_at = bundle.get("exported_at")
+    if not isinstance(exported_at, str):
+        raise ValueError("offline bundle export timestamp is invalid")
+    try:
+        datetime.fromisoformat(exported_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("offline bundle export timestamp is invalid") from exc
+    manifest = _validate_source_manifest(bundle.get("source_manifest"))
+    entries = bundle.get("entries")
+    if not isinstance(entries, list) or len(entries) > OFFLINE_IMPORT_MAX_ENTRIES:
+        raise ValueError("offline bundle entries are missing or exceed the import limit")
+    clean_entries = []
+    total_techniques = 0
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"entry {index} must be an object")
+        source = _bundle_string(entry.get("source"), "entry source", 128, False)
+        name = _bundle_string(entry.get("name"), "entry name", 512, False)
+        platform_name = _bundle_string(entry.get("platform", ""), "platform", 128)
+        description = _bundle_string(entry.get("description", ""), "description", 20_000)
+        meta = entry.get("meta", {})
+        provenance = entry.get("provenance")
+        if not isinstance(meta, dict):
+            raise ValueError(f"entry {index} metadata must be an object")
+        if source in REPOS:
+            if provenance != manifest[source]:
+                raise ValueError(f"entry {index} provenance does not match the source manifest")
+        elif provenance is not None:
+            raise ValueError(f"local plugin entry {index} must not claim upstream provenance")
+        techniques = entry.get("techniques")
+        if not isinstance(techniques, list):
+            raise ValueError(f"entry {index} techniques must be a list")
+        total_techniques += len(techniques)
+        if total_techniques > OFFLINE_IMPORT_MAX_TECHNIQUES:
+            raise ValueError("offline bundle exceeds the technique import limit")
+        clean_techniques = []
+        for technique_index, technique in enumerate(techniques):
+            if not isinstance(technique, dict):
+                raise ValueError(f"entry {index} technique {technique_index} must be an object")
+            clean_techniques.append({
+                "kind": _bundle_string(technique.get("kind", ""), "technique kind", 512),
+                "command": _bundle_string(technique.get("command", ""), "technique command", 100_000),
+                "notes": _bundle_string(technique.get("notes", ""), "technique notes", 20_000),
+                "contexts": _bundle_string(technique.get("contexts", ""), "technique contexts", 4096),
+                "mitre": _bundle_string(technique.get("mitre", ""), "technique MITRE mapping", 4096),
+                "variants": technique.get("variants", {}),
+            })
+            if not isinstance(clean_techniques[-1]["variants"], dict):
+                raise ValueError(f"entry {index} technique variants must be an object")
+        clean_entries.append({
+            "source": source, "name": name, "platform": platform_name,
+            "description": description, "meta": meta, "techniques": clean_techniques,
+        })
+    return clean_entries, manifest, {
+        "exported_at": exported_at,
+        "bundle_sha256": checksum,
+        "total_techniques": total_techniques,
+    }
+
+
 @closes_connections
 def cmd_export(args):
     conn = connect()
     meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
-    manifest = json.loads(meta.get("source_manifest", "[]"))
-    provenance_by_source = {
-        item.get("name"): item for item in manifest if isinstance(item, dict)
-    }
-    out = []
+    try:
+        source_manifest = _validate_source_manifest(
+            json.loads(meta.get("source_manifest", "[]"))
+        )
+    except (ValueError, TypeError) as exc:
+        raise SystemExit(f"cannot export index with invalid source manifest: {exc}") from exc
+    entries = []
     for row in conn.execute("SELECT * FROM entries ORDER BY source, name"):
-        out.append({
+        entries.append({
             "source": row["source"], "name": row["name"],
             "platform": row["platform"], "description": row["description"],
             "meta": json.loads(row["meta"] or "{}"),
-            "provenance": provenance_by_source.get(row["source"]),
-            "techniques": [dict(t) for t in techs_for(conn, row["id"])],
+            "provenance": source_manifest.get(row["source"]),
+            "techniques": [{
+                "kind": technique["kind"], "command": technique["command"],
+                "notes": technique["notes"], "contexts": technique["contexts"],
+                "mitre": technique["mitre"],
+                "variants": json.loads(technique["variants"] or "{}"),
+            } for technique in techs_for(conn, row["id"])],
         })
-    text = json.dumps(out, indent=2)
+    payload = {
+        "format": OFFLINE_BUNDLE_FORMAT,
+        "format_version": OFFLINE_BUNDLE_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "source_manifest": list(source_manifest.values()),
+        "entries": entries,
+    }
+    bundle = {**payload, "bundle_sha256": hashlib.sha256(
+        _canonical_json(payload)
+    ).hexdigest()}
+    body = json.dumps(bundle, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     if args.out:
-        Path(args.out).write_text(text)
-        print(f"wrote {len(out)} entries to {args.out}")
+        path = Path(args.out).expanduser()
+        _write_private(path, body)
+        print(f"wrote {len(entries)} entries to {path}")
     else:
-        print(text)
+        print(body, end="")
+
+
+def _read_offline_bundle(path: Path) -> dict:
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ValueError(f"cannot stat offline bundle: {exc}") from exc
+    if size <= 0 or size > OFFLINE_IMPORT_MAX_BYTES:
+        raise ValueError(
+            f"offline bundle size must be between 1 and {OFFLINE_IMPORT_MAX_BYTES} bytes"
+        )
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(OFFLINE_IMPORT_MAX_BYTES + 1)
+    except OSError as exc:
+        raise ValueError(f"cannot read offline bundle: {exc}") from exc
+    if len(raw) > OFFLINE_IMPORT_MAX_BYTES:
+        raise ValueError("offline bundle exceeds the import size limit")
+    try:
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("offline bundle is not valid UTF-8 JSON") from exc
+
+
+@closes_connections
+def cmd_import(args):
+    source_path = Path(args.bundle).expanduser()
+    try:
+        bundle = _read_offline_bundle(source_path)
+        entries, manifest, summary = _validate_offline_bundle(bundle)
+    except (OSError, ValueError, TypeError) as exc:
+        raise SystemExit(f"offline import rejected: {exc}") from exc
+
+    DB.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=DB.name + ".import.", suffix=".tmp", dir=str(DB.parent)
+    )
+    os.close(fd)
+    staging = Path(temporary_name)
+    connection = None
+    try:
+        connection = sqlite3.connect(staging)
+        connection.executescript(SCHEMA)
+        counts = {}
+        for entry in entries:
+            cursor = connection.execute(
+                "INSERT INTO entries(source, name, platform, description, meta) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (entry["source"], entry["name"], entry["platform"],
+                 entry["description"], json.dumps(entry["meta"], ensure_ascii=False)),
+            )
+            entry_id = cursor.lastrowid
+            counts[entry["source"]] = counts.get(entry["source"], 0) + 1
+            for technique in entry["techniques"]:
+                connection.execute(
+                    "INSERT INTO techniques(entry_id, kind, command, notes, contexts, mitre, variants) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (entry_id, technique["kind"], technique["command"],
+                     technique["notes"], technique["contexts"], technique["mitre"],
+                     json.dumps(technique["variants"], ensure_ascii=False)),
+                )
+            body = "\n".join(
+                [entry["description"]] + [
+                    technique["command"] + " " + technique["notes"] + " " + technique["kind"]
+                    for technique in entry["techniques"]
+                ]
+            )
+            connection.execute(
+                "INSERT INTO fts(rowid, source, name, body) VALUES (?, ?, ?, ?)",
+                (entry_id, entry["source"], entry["name"], body[:20_000]),
+            )
+        connection.executemany(
+            "INSERT INTO meta(key, value) VALUES (?, ?)",
+            [
+                ("schema_version", str(SCHEMA_VERSION)),
+                ("built_at", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")),
+                ("commits", json.dumps({name: record["revision"]
+                                        for name, record in manifest.items()})),
+                ("source_manifest", json.dumps(list(manifest.values()),
+                                               sort_keys=True, ensure_ascii=False)),
+                ("imported_bundle_sha256", summary["bundle_sha256"]),
+                ("imported_bundle_exported_at", summary["exported_at"]),
+            ],
+        )
+        connection.commit()
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or integrity[0] != "ok":
+            raise RuntimeError("staged imported index failed SQLite integrity_check")
+        connection.close()
+        connection = None
+        with staging.open("rb") as staged_file:
+            os.fsync(staged_file.fileno())
+        os.replace(staging, DB)
+    except BaseException:
+        if connection is not None:
+            connection.close()
+        staging.unlink(missing_ok=True)
+        raise
+    print(
+        f"imported {len(entries)} entries / {summary['total_techniques']} techniques "
+        f"from {source_path} -> {DB}"
+    )
+    print("  " + "  ".join(f"{key}={value}" for key, value in sorted(counts.items())))
+
+
 
 
 # --------------------------------------------------------------------------- cli
@@ -4315,9 +4604,13 @@ def main(argv=None):
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_tag)
 
-    p = sub.add_parser("export", help="dump the whole index as JSON")
+    p = sub.add_parser("export", help="create a versioned offline index bundle")
     p.add_argument("-o", "--out", help="write to file instead of stdout")
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("import", help="verify and atomically install an offline index bundle")
+    p.add_argument("bundle", help="path to an adkit offline JSON bundle")
+    p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("report", help="export the runbook as a redacted report")
     p.add_argument("--runbook", help="runbook path (default: data/runbook.md)")
