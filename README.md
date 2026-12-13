@@ -1,4 +1,7 @@
-# adkit
+# Fieldguide
+
+An offline command-line reference and workflow guide for Active Directory security assessment.
+
 
 **One offline command line for offensive AD and privilege-escalation reference
 material.** adkit clones seven upstream knowledge bases, flattens them into a
