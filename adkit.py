@@ -4147,7 +4147,99 @@ def _validate_source_manifest(manifest) -> dict:
     return validated
 
 
-def _validate_offline_bundle(bundle: dict) -> tuple[list, dict, dict]:
+
+def _read_signing_key(path: str | Path, *, private: bool):
+    """Load a bounded Ed25519 PEM key without following symlinks."""
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+    except ImportError as exc:
+        raise ValueError("offline bundle signing requires the 'security' extra") from exc
+    import stat
+    key_path = Path(path).expanduser()
+    if key_path.is_symlink():
+        raise ValueError("signing key paths must not be symbolic links")
+    descriptor = os.open(key_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            raise ValueError("signing key must be a regular file no larger than 64 KiB")
+        if private and os.name == "posix" and info.st_mode & 0o077:
+            raise ValueError("private signing key permissions must be owner-only")
+        raw = os.read(descriptor, 65537)
+        if len(raw) > 65536:
+            raise ValueError("signing key exceeds the 64 KiB limit")
+    finally:
+        os.close(descriptor)
+    if private:
+        key = serialization.load_pem_private_key(raw, password=None)
+        if not isinstance(key, Ed25519PrivateKey):
+            raise ValueError("signing key must be Ed25519")
+        return key
+    key = serialization.load_pem_public_key(raw)
+    if not isinstance(key, Ed25519PublicKey):
+        raise ValueError("trusted signing key must be Ed25519")
+    return key
+
+
+def _bundle_key_id(public_key) -> str:
+    from cryptography.hazmat.primitives import serialization
+    raw = public_key.public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw,
+    )
+    return hashlib.sha256(raw).hexdigest()[:16]
+
+
+def _sign_offline_payload(payload: dict, private_key_path: str | Path) -> dict:
+    import base64
+    private_key = _read_signing_key(private_key_path, private=True)
+    return {
+        "algorithm": "Ed25519",
+        "key_id": _bundle_key_id(private_key.public_key()),
+        "signature": base64.b64encode(private_key.sign(_canonical_json(payload))).decode("ascii"),
+    }
+
+
+def _verify_offline_bundle_signature(bundle: dict, trusted_public_key_paths=None) -> None:
+    import base64
+    signature_record = bundle.get("bundle_signature")
+    trusted_paths = list(trusted_public_key_paths or [])
+    if signature_record is None:
+        if trusted_paths:
+            raise ValueError("trusted signing keys were supplied but the bundle is unsigned")
+        return
+    if not isinstance(signature_record, dict) or signature_record.get("algorithm") != "Ed25519":
+        raise ValueError("offline bundle signature metadata is invalid")
+    if not trusted_paths or len(trusted_paths) > 16:
+        raise ValueError("a signed offline bundle requires 1 to 16 trusted public keys")
+    key_id = signature_record.get("key_id")
+    signature_text = signature_record.get("signature")
+    if not isinstance(key_id, str) or not re.fullmatch(r"[0-9a-f]{16}", key_id):
+        raise ValueError("offline bundle signing key identifier is invalid")
+    if not isinstance(signature_text, str) or len(signature_text) > 256:
+        raise ValueError("offline bundle signature is invalid")
+    trusted = {}
+    for key_path in trusted_paths:
+        key = _read_signing_key(key_path, private=False)
+        identifier = _bundle_key_id(key)
+        if identifier in trusted:
+            raise ValueError("duplicate trusted signing key")
+        trusted[identifier] = key
+    key = trusted.get(key_id)
+    if key is None:
+        raise ValueError("offline bundle signer is not in the trusted key set")
+    payload = {
+        name: value for name, value in bundle.items()
+        if name not in ("bundle_sha256", "bundle_signature")
+    }
+    try:
+        key.verify(base64.b64decode(signature_text, validate=True), _canonical_json(payload))
+    except Exception as exc:
+        raise ValueError("offline bundle signature verification failed") from exc
+
+
+def _validate_offline_bundle(bundle: dict, trusted_public_key_paths=None) -> tuple[list, dict, dict]:
     if not isinstance(bundle, dict) or bundle.get("format") != OFFLINE_BUNDLE_FORMAT:
         raise ValueError("unsupported offline bundle format")
     if bundle.get("format_version") != OFFLINE_BUNDLE_VERSION:
@@ -4161,6 +4253,7 @@ def _validate_offline_bundle(bundle: dict) -> tuple[list, dict, dict]:
     actual_checksum = hashlib.sha256(_canonical_json(payload)).hexdigest()
     if not hmac.compare_digest(checksum, actual_checksum):
         raise ValueError("offline bundle checksum verification failed")
+    _verify_offline_bundle_signature(bundle, trusted_public_key_paths)
     exported_at = bundle.get("exported_at")
     if not isinstance(exported_at, str):
         raise ValueError("offline bundle export timestamp is invalid")
@@ -4253,6 +4346,10 @@ def cmd_export(args):
         "source_manifest": list(source_manifest.values()),
         "entries": entries,
     }
+    if getattr(args, "signing_private_key", None):
+        payload["bundle_signature"] = _sign_offline_payload(
+            payload, args.signing_private_key
+        )
     bundle = {**payload, "bundle_sha256": hashlib.sha256(
         _canonical_json(payload)
     ).hexdigest()}
@@ -4292,7 +4389,9 @@ def cmd_import(args):
     source_path = Path(args.bundle).expanduser()
     try:
         bundle = _read_offline_bundle(source_path)
-        entries, manifest, summary = _validate_offline_bundle(bundle)
+        entries, manifest, summary = _validate_offline_bundle(
+            bundle, getattr(args, "trusted_public_key", None)
+        )
     except (OSError, ValueError, TypeError) as exc:
         raise SystemExit(f"offline import rejected: {exc}") from exc
 
@@ -4612,10 +4711,12 @@ def main(argv=None):
 
     p = sub.add_parser("export", help="create a versioned offline index bundle")
     p.add_argument("-o", "--out", help="write to file instead of stdout")
+    p.add_argument("--signing-private-key", help="Ed25519 PEM private key; requires the security extra")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("import", help="verify and atomically install an offline index bundle")
     p.add_argument("bundle", help="path to an adkit offline JSON bundle")
+    p.add_argument("--trusted-public-key", action="append", default=[], help="trusted Ed25519 PEM public key (repeat for rotation overlap)")
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("report", help="export the runbook as a redacted report")
