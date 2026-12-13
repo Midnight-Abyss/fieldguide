@@ -4152,7 +4152,10 @@ def _read_signing_key(path: str | Path, *, private: bool):
     """Load a bounded Ed25519 PEM key without following symlinks."""
     try:
         from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+            Ed25519PrivateKey,
+            Ed25519PublicKey,
+        )
     except ImportError as exc:
         raise ValueError("offline bundle signing requires the 'security' extra") from exc
     import stat
