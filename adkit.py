@@ -860,7 +860,7 @@ def fetch(conn, query=None):
     return rows
 
 
-def source_provenance(conn, source):
+def lookup_source_provenance(conn, source):
     """Return the build-time provenance record for one indexed source."""
     row = conn.execute(
         "SELECT value FROM meta WHERE key = 'source_manifest'"
@@ -1289,7 +1289,7 @@ def cmd_search(args):
                 "source": r["source"], "name": r["name"],
                 "platform": r["platform"], "description": r["description"],
                 "meta": json.loads(r["meta"] or "{}"),
-                "provenance": source_provenance(conn, r["source"]),
+                "provenance": lookup_source_provenance(conn, r["source"]),
             } for r in page],
         }, indent=2))
         return
@@ -3811,7 +3811,7 @@ def web_search(query: str, limit: int = 10) -> dict:
     rows = query_rows(conn, args)
     results = [{"id": r["id"], "source": r["source"], "name": r["name"],
                 "platform": r["platform"], "description": r["description"],
-                "provenance": source_provenance(conn, r["source"])}
+                "provenance": lookup_source_provenance(conn, r["source"])}
                for r in rows[:max(1, min(limit, 50))]]
     conn.close()
     return {"schema_version": JSON_SCHEMA_VERSION, "count": len(rows),
