@@ -108,3 +108,8 @@ This slice is committed to `main`. CI and regression-test status are tracked in 
 - The importer reconstructs entries, techniques, FTS rows and metadata into a unique staging SQLite file; it runs `PRAGMA integrity_check`, fsyncs the staged database, then atomically replaces the active index. Failed validation/builds leave the existing index untouched.
 - Regression coverage includes export checksum/manifest, import round-trip and searchable FTS data, tampered content, a modified source URL with a recomputed checksum, duplicate JSON keys, and preservation of the prior index.
 - The checksum is an integrity/corruption check, not a signature or publisher-authentication mechanism. Imported bundles remain untrusted data and imported commands are never executed.
+
+
+### Offline import portability follow-up
+- The importer now fsyncs the staged SQLite database through a read/write file handle, matching Windows flush semantics. Private file-mode application tolerates platforms without `os.fchmod`, relying on inherited Windows ACLs.
+- Expanded the Windows CI job to run the in-process command suite, including export/import round-trip and failed-import preservation tests, in addition to CLI smoke tests.
