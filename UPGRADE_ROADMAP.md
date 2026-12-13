@@ -76,3 +76,11 @@ Use independent vertical slices rather than a rigid waterfall:
 - Run SQLite integrity_check against the staged index before replacing the active database, preserving the existing index if validation fails.
 
 This slice is committed to `main`. CI and regression-test status are tracked in the implementation batch report; unresolved higher-priority roadmap items remain open.
+
+
+## Implementation update — 2026-12-13 (source provenance manifest)
+
+- Each successful index build now records a source manifest in SQLite metadata with the upstream URL, full Git commit revision, Git tree digest, retrieval timestamp, and hashes of discovered LICENSE/COPYING/NOTICE files.
+- Non-Git source snapshots use a deterministic SHA-256 content fingerprint instead of the previous path/size/mtime SHA-1 cache fingerprint.
+- License status is explicit: available license metadata is hashed and listed; absent files are marked `not-found` rather than inferred.
+- Added regression coverage for manifest completeness and digest shape. Fieldguide quality/compatibility CI run 25 passed across Python 3.10–3.13, Windows path/PowerShell checks, and wheel build/install.
