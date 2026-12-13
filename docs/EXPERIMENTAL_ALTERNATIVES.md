@@ -19,3 +19,7 @@ Local offline mode remains the reference. S3/R2 storage is independent of hosted
 
 ## Acceptance
 Content hashes, signature verification, offline restore, provenance, deterministic rebuild and bounded fetch policy.
+
+## AWS emerging capability to evaluate
+
+- **Amazon S3 Vectors:** consider it as a managed vector-index experiment for larger hosted indexes, including hybrid vector + full-text retrieval and metadata pre-filtering. Confirm ap-south-1 feature availability before implementation; keep local Chroma/SQLite as the deterministic offline baseline. See https://aws.amazon.com/about-aws/whats-new/2026/11/s3-vectors-hybrid-search/ and https://aws.amazon.com/about-aws/whats-new/2026/09/s3-vectors-introduces-metadata-pre-filtering/.
