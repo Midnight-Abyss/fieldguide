@@ -2357,7 +2357,7 @@ def cmd_config(args):
 
 COMMANDS = ("build", "search", "pick", "show", "ad", "path", "doctor",
             "validate", "session", "web", "widget", "facets", "stats",
-            "tag", "export", "report", "completion", "config")
+            "tag", "export", "import", "report", "completion", "config")
 LADDER_STATES = ("no_creds", "username", "password", "hash", "tgt", "tgs",
                  "shell", "pfx", "service_account", "adcs", "acl",
                  "delegation", "local_admin", "trust", "domain_admin")
