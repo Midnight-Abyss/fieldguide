@@ -622,3 +622,16 @@ adkit search awk
 Import validates the bundle format/version, its SHA-256 corruption checksum, all supported upstream source records, entry provenance consistency, and bounded entry/technique fields before building a temporary SQLite database. It runs SQLite `integrity_check` and atomically replaces the active index only after the staged database is complete. A failed import leaves the current index untouched.
 
 The checksum detects accidental corruption; it is not a digital signature and does not authenticate the bundle publisher. Obtain bundles through a trusted channel when provenance authenticity matters. Import is offline and does not execute imported commands.
+
+
+## Signed offline bundles
+
+Offline exports can optionally be authenticated with an Ed25519 publisher key. Install the signing extra:
+
+```sh
+pip install 'adkit[security]'
+adkit export --out adkit-bundle.json --signing-private-key ./publisher-private.pem
+adkit import adkit-bundle.json --trusted-public-key ./publisher-public.pem
+```
+
+The import path verifies the signature against independently provisioned trusted public keys. Repeat `--trusted-public-key` to support a bounded key-rotation overlap. Signed bundles are rejected unless at least one trusted key is supplied; supplying trusted keys also rejects unsigned bundles. Keep private keys outside the repository and distribute public keys through an authenticated channel. The bundle SHA-256 checksum remains a corruption check, not a publisher identity mechanism.
