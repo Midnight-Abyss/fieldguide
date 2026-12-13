@@ -149,3 +149,8 @@ def test_error_path_closes_the_connection_too(indexed):
     with pytest.raises(SystemExit, match="no entry matches"):
         adkit.cmd_show(type("Args", (), {"name": "does-not-exist", "json": False})())
     assert adkit._OPEN_CONNECTIONS == before
+
+
+def test_built_index_passes_sqlite_integrity_check(indexed):
+    result = indexed.execute("PRAGMA integrity_check").fetchone()
+    assert result == ("ok",)
