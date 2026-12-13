@@ -94,7 +94,13 @@ profile, then default.
 Export the runbook as a redacted engagement report.
 .TP
 .B export [\-o FILE]
-Dump the entire index as JSON.
+Create a versioned offline JSON bundle with the full source manifest and a
+SHA-256 corruption checksum.
+.TP
+.B import FILE
+Validate an offline bundle and atomically replace the local SQLite index. Import
+does not clone sources or make network requests. The checksum detects accidental
+corruption but does not authenticate the publisher.
 .TP
 .B completion bash|zsh|fish
 Print a shell completion script.
