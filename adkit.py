@@ -3114,6 +3114,15 @@ def tail_lines(text: str, limit: int = 40) -> str:
 
 
 @closes_connections
+DEFAULT_AUTONOMOUS_MAX_STEPS = 25
+
+
+def effective_max_steps(requested, autonomous: bool) -> int:
+    """Return a finite default for unattended runs; preserve explicit operator limits."""
+    limit = int(requested or 0)
+    return DEFAULT_AUTONOMOUS_MAX_STEPS if autonomous and limit <= 0 else limit
+
+
 def cmd_session(args):
     """Walk the ladder, run each step, feed the output back, advance to the goal."""
     if args.safe and args.allow_changes:
@@ -3123,7 +3132,7 @@ def cmd_session(args):
         args.yes = True
     events_path = (Path(args.events).expanduser()
                    if getattr(args, "events", None) else None)
-    max_steps = int(getattr(args, "max_steps", 0) or 0)
+    max_steps = effective_max_steps(getattr(args, "max_steps", 0), autonomous)
     executed = 0
     skipped_policy = 0
     if getattr(args, "list_sessions", False):
