@@ -89,7 +89,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           adkit --version | Select-String -Pattern "adkit" -Quiet
-          python -m pytest tests/test_cli.py -q
+          python -m pytest tests/test_cli.py tests/test_commands.py -q
           # $widget is a string[] here, and -notmatch on an array filters lines
           # instead of testing the text, so join first.
           $widget = (adkit widget --shell powershell) -join "`n"
