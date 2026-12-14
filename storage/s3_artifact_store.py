@@ -15,14 +15,29 @@ class ArtifactIntegrityError(RuntimeError):
 
 
 class S3ArtifactStore:
-    def __init__(self, client: Any, bucket: str, prefix: str = "fieldguide/bundles"):
-        if not isinstance(bucket, str) or not bucket.strip():
-            raise ValueError("An S3 bucket is required")
-        if not isinstance(prefix, str) or prefix.startswith("/") or ".." in prefix.split("/"):
+    def __init__(
+        self,
+        client: Any,
+        bucket: str,
+        prefix: str = "fieldguide/bundles",
+        *,
+        max_bundle_bytes: int = 64 * 1024 * 1024,
+    ):
+        if not isinstance(bucket, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket.strip()):
+            raise ValueError("A valid S3 bucket name is required")
+        if (
+            not isinstance(prefix, str)
+            or prefix.startswith("/")
+            or any(part in {"", ".", ".."} or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", part)
+                   for part in prefix.strip("/").split("/"))
+        ):
             raise ValueError("Artifact prefix must be a safe relative path")
+        if not isinstance(max_bundle_bytes, int) or isinstance(max_bundle_bytes, bool) or not 1 <= max_bundle_bytes <= 512 * 1024 * 1024:
+            raise ValueError("max_bundle_bytes must be between 1 byte and 512 MiB")
         self.client = client
         self.bucket = bucket.strip()
         self.prefix = prefix.strip("/")
+        self.max_bundle_bytes = max_bundle_bytes
 
     def _key(self, name: str) -> str:
         if not isinstance(name, str) or not name or name.startswith("/"):
@@ -35,6 +50,8 @@ class S3ArtifactStore:
     def put_signed_bundle(self, name: str, bundle: bytes) -> dict[str, str | None]:
         if not isinstance(bundle, bytes) or not bundle:
             raise ValueError("Signed bundle must be non-empty bytes")
+        if len(bundle) > self.max_bundle_bytes:
+            raise ValueError("Signed bundle exceeds the configured size limit")
         digest = hashlib.sha256(bundle).hexdigest()
         key = self._key(name)
         response = self.client.put_object(
@@ -48,10 +65,30 @@ class S3ArtifactStore:
 
     def get_signed_bundle(self, name: str) -> bytes:
         response = self.client.get_object(Bucket=self.bucket, Key=self._key(name))
-        bundle = response["Body"].read()
-        expected = response.get("Metadata", {}).get("sha256")
-        if not expected or not re.fullmatch(r"[0-9a-f]{64}", expected):
-            raise ArtifactIntegrityError("Artifact digest is missing or malformed")
-        if hashlib.sha256(bundle).hexdigest() != expected:
-            raise ArtifactIntegrityError("Artifact digest mismatch")
-        return bundle
+        body = response.get("Body")
+        if body is None or not callable(getattr(body, "read", None)):
+            raise ArtifactIntegrityError("Artifact response body is unavailable")
+        try:
+            content_length = response.get("ContentLength")
+            if content_length is not None and (
+                not isinstance(content_length, int)
+                or isinstance(content_length, bool)
+                or content_length < 0
+                or content_length > self.max_bundle_bytes
+            ):
+                raise ArtifactIntegrityError("Artifact exceeds the configured size limit")
+            bundle = body.read(self.max_bundle_bytes + 1)
+            if not isinstance(bundle, bytes) or not bundle or len(bundle) > self.max_bundle_bytes:
+                raise ArtifactIntegrityError("Artifact body is empty, invalid or exceeds the configured size limit")
+            if content_length is not None and len(bundle) != content_length:
+                raise ArtifactIntegrityError("Artifact body length does not match its declared size")
+            expected = response.get("Metadata", {}).get("sha256")
+            if not expected or not re.fullmatch(r"[0-9a-f]{64}", expected):
+                raise ArtifactIntegrityError("Artifact digest is missing or malformed")
+            if hashlib.sha256(bundle).hexdigest() != expected:
+                raise ArtifactIntegrityError("Artifact digest mismatch")
+            return bundle
+        finally:
+            close = getattr(body, "close", None)
+            if callable(close):
+                close()
