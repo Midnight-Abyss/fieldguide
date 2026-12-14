@@ -48,13 +48,18 @@ def test_s3_bundle_transport_enforces_upload_and_download_size_limits():
     with pytest.raises(ValueError, match="size limit"):
         store.put_signed_bundle("oversized.bundle", b"012345678")
     store.put_signed_bundle("small.bundle", b"12345678")
-    response = client.get_object(Bucket="private-artifacts", Key="fieldguide/bundles/small.bundle")
-    response["ContentLength"] = 9
-    original_get = client.get_object
-    client.get_object = lambda **kwargs: response
+
+    class OversizedMetadataS3(FakeS3):
+        def get_object(self, Bucket, Key):
+            response = super().get_object(Bucket, Key)
+            response["ContentLength"] = 9
+            return response
+
+    oversized_client = OversizedMetadataS3()
+    oversized_client.items = client.items
+    oversized_store = S3ArtifactStore(oversized_client, "private-artifacts", max_bundle_bytes=8)
     with pytest.raises(ArtifactIntegrityError, match="size limit"):
-        store.get_signed_bundle("small.bundle")
-    client.get_object = original_get
+        oversized_store.get_signed_bundle("small.bundle")
 
 
 def test_s3_bundle_transport_closes_body_after_read():
@@ -64,14 +69,25 @@ def test_s3_bundle_transport_closes_body_after_read():
             self.closed_after_read = True
             super().close()
 
-    client = FakeS3()
+    class CloseTrackingS3(FakeS3):
+        def __init__(self):
+            super().__init__()
+            self.body = None
+
+        def get_object(self, Bucket, Key):
+            item = self.items[Key]
+            self.body = CloseTrackingBody(item["body"])
+            return {
+                "Body": self.body,
+                "Metadata": item["metadata"],
+                "ContentLength": len(item["body"]),
+            }
+
+    client = CloseTrackingS3()
     store = S3ArtifactStore(client, "private-artifacts")
     store.put_signed_bundle("release.bundle", b"bundle")
-    item = client.items["fieldguide/bundles/release.bundle"]
-    body = CloseTrackingBody(item["body"])
-    client.get_object = lambda **kwargs: {"Body": body, "Metadata": item["metadata"], "ContentLength": len(item["body"])}
     assert store.get_signed_bundle("release.bundle") == b"bundle"
-    assert body.closed_after_read
+    assert client.body.closed_after_read
 
 
 def test_s3_bucket_and_prefix_configuration_are_validated():
