@@ -72,7 +72,7 @@ def test_s3_bundle_transport_closes_body_after_read():
     class CloseTrackingS3(FakeS3):
         def __init__(self):
             super().__init__()
-            self.body = None
+            self.body: CloseTrackingBody | None = None
 
         def get_object(self, Bucket, Key):
             item = self.items[Key]
@@ -87,6 +87,7 @@ def test_s3_bundle_transport_closes_body_after_read():
     store = S3ArtifactStore(client, "private-artifacts")
     store.put_signed_bundle("release.bundle", b"bundle")
     assert store.get_signed_bundle("release.bundle") == b"bundle"
+    assert client.body is not None
     assert client.body.closed_after_read
 
 
