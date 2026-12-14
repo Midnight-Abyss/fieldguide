@@ -153,3 +153,8 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Download reads are bounded to maximum+1 bytes, declared ContentLength is validated, body length is checked, and streaming bodies are closed on success or failure.
 - Tightened S3 bucket and prefix validation to reject malformed names and empty/traversal path segments.
 - Added regression tests for upload/download size limits, body closure and invalid storage configuration. Signature verification remains a separate mandatory local trust step after retrieval.
+
+## Implementation update — 2026-12-14 (signature encoding strictness)
+
+- Tightened Ed25519 bundle verification to require the canonical Base64 encoding of exactly 64 signature bytes before cryptographic verification. Malformed Base64 and validly encoded values with an invalid signature length are rejected explicitly.
+- Added regression tests for malformed encoding and wrong-length signatures. This supplements the existing trusted-key, signer-identity, tampering and key-file permission tests; it does not change trust-key distribution or rotation governance.
