@@ -59,6 +59,27 @@ def test_offline_bundle_signature_rejects_tampering_and_untrusted_key(tmp_path):
         _verify_offline_bundle_signature(tampered, [public])
 
 
+def test_offline_bundle_signature_rejects_noncanonical_or_wrong_length_encoding(tmp_path):
+    import base64
+
+    private, public = _keypair(tmp_path)
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+
+    malformed = {**bundle, "bundle_signature": {
+        **bundle["bundle_signature"], "signature": "%%%not-base64%%%"
+    }}
+    with pytest.raises(ValueError, match="signature is invalid"):
+        _verify_offline_bundle_signature(malformed, [public])
+
+    wrong_length = {**bundle, "bundle_signature": {
+        **bundle["bundle_signature"],
+        "signature": base64.b64encode(b"short").decode("ascii"),
+    }}
+    with pytest.raises(ValueError, match="signature is invalid"):
+        _verify_offline_bundle_signature(wrong_length, [public])
+
+
 def test_signed_bundle_requires_trusted_key_and_unsigned_bundle_rejects_required_trust(tmp_path):
     private, public = _keypair(tmp_path)
     payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
