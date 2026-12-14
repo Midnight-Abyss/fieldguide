@@ -145,3 +145,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 ## Cloud experiment implementation — 2026-12-14
 
 - Added an optional S3 transport for signed offline bundles with SHA-256 integrity checks and safe object keys. Bundle signature/trust verification remains local and mandatory; no cloud dependency was added to offline import.
+
+
+## Implementation update — 2026-12-14 (bounded S3 bundle transport)
+
+- Added configurable bundle-size ceilings (64 MiB default, 512 MiB hard maximum) for uploads and downloads.
+- Download reads are bounded to maximum+1 bytes, declared ContentLength is validated, body length is checked, and streaming bodies are closed on success or failure.
+- Tightened S3 bucket and prefix validation to reject malformed names and empty/traversal path segments.
+- Added regression tests for upload/download size limits, body closure and invalid storage configuration. Signature verification remains a separate mandatory local trust step after retrieval.
