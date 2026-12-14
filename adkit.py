@@ -4237,7 +4237,13 @@ def _verify_offline_bundle_signature(bundle: dict, trusted_public_key_paths=None
         if name not in ("bundle_sha256", "bundle_signature")
     }
     try:
-        key.verify(base64.b64decode(signature_text, validate=True), _canonical_json(payload))
+        signature_bytes = base64.b64decode(signature_text, validate=True)
+    except (ValueError, base64.binascii.Error) as exc:
+        raise ValueError("offline bundle signature is invalid") from exc
+    if len(signature_bytes) != 64 or base64.b64encode(signature_bytes).decode("ascii") != signature_text:
+        raise ValueError("offline bundle signature is invalid")
+    try:
+        key.verify(signature_bytes, _canonical_json(payload))
     except Exception as exc:
         raise ValueError("offline bundle signature verification failed") from exc
 
