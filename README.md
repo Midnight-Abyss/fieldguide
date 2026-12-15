@@ -40,6 +40,10 @@ next to the code, while a `pip`/`pipx` install writes them to
 bundled `fzf`, so `adkit pick` and `Ctrl-G` need `apt install fzf`; the pip
 install itself pulls in PyYAML, the only Python dependency.
 
+## Authorized-use boundary
+
+The indexed material and generated command examples are reference content, not proof that a technique is appropriate or safe for a particular environment. Use them only against systems and identities covered by explicit authorization. Confirm the engagement scope, target identity, operational impact and cleanup requirements before running any generated command or session workflow. Tool availability checks and command substitution do not validate authorization or guarantee that a command is correct for the target.
+
 Then point it at your lab:
 
 ```bash
