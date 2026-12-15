@@ -346,3 +346,17 @@ def test_offline_bundle_signature_supports_overlapping_key_rotation(tmp_path):
     # Once the old key is retired, it must no longer authorize the bundle.
     with pytest.raises(ValueError, match="not in the trusted key set"):
         _verify_offline_bundle_signature(bundle, [old_public])
+
+
+
+def test_signing_key_loader_rejects_fifo_without_blocking(tmp_path):
+    import os
+    import pytest
+    from adkit import _read_signing_key
+
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("FIFO creation is unavailable on this platform")
+    fifo = tmp_path / "publisher-public.pem.fifo"
+    os.mkfifo(fifo)
+    with pytest.raises(ValueError, match="regular file"):
+        _read_signing_key(fifo, private=False)
