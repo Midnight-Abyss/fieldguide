@@ -1716,6 +1716,7 @@ def command_url_hosts(command: str):
         try:
             parsed = urlparse(candidate)
             host = parsed.hostname
+            _validated_port = parsed.port
         except ValueError:
             yield "__invalid_url_authority__"
             continue
