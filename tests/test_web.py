@@ -264,3 +264,10 @@ def test_web_token_is_read_from_fragment_not_query_string():
     assert 'parse_qs(query).get("token")' not in source
     assert "X-Frame-Options" in source
     assert "Referrer-Policy" in source
+
+
+def test_query_string_token_is_not_accepted(monkeypatch):
+    with serving(monkeypatch) as base:
+        status, body = request(base, f"/api/next?token={TOKEN}", auth=False)
+    assert status == 401
+    assert json.loads(body)["error"] == "token required"
