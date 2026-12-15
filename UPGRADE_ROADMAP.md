@@ -231,3 +231,9 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - The reader requests at most the remaining byte budget plus one sentinel byte, aborts immediately when the configured maximum is exceeded, and closes the response body on every exit path.
 - Added tests for short-read accumulation, declared-length verification, over-limit streams and body closure.
 - The adapter still provides transport digest verification only; Ed25519 signature verification remains the authenticity boundary.
+
+
+## Validation update — 2026-12-15 (offline signing-key rotation)
+
+- Added a regression for an overlapping trust window: a bundle signed by the replacement Ed25519 key verifies while both retiring and replacement public keys are trusted, then fails when only the retired key remains.
+- This validates key-ID selection and trust-set rotation behavior. It does not define an operational key-distribution, revocation, or emergency-compromise procedure; those remain deployment responsibilities.
