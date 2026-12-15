@@ -158,3 +158,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 
 - Tightened Ed25519 bundle verification to require the canonical Base64 encoding of exactly 64 signature bytes before cryptographic verification. Malformed Base64 and validly encoded values with an invalid signature length are rejected explicitly.
 - Added regression tests for malformed encoding and wrong-length signatures. This supplements the existing trusted-key, signer-identity, tampering and key-file permission tests; it does not change trust-key distribution or rotation governance.
+
+
+## Implementation update — 2026-12-15 (bounded offline signer trust input)
+
+- Offline bundle verification now consumes at most 17 trusted-key path entries before rejecting inputs above the 16-key policy limit. Lazy or unbounded iterables can no longer force unbounded list materialization.
+- String/bytes inputs are rejected as malformed path collections rather than being iterated character-by-character.
+- Added regression coverage proving a million-entry generator is stopped after the seventeenth item and string inputs fail closed.
+- Trusted publisher identity, key distribution, rotation and revocation remain governance requirements; this change only bounds verifier input processing.
