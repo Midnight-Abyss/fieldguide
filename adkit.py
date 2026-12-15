@@ -1723,7 +1723,7 @@ def parse_scopes(value: str | None) -> list:
 def in_scope(value: str, scopes: list) -> bool:
     """A value is in scope if it matches a CIDR, an IP, or a domain suffix."""
     if not scopes:
-        return True
+        return False
     for scope in scopes:
         try:
             if "/" in scope:
@@ -1741,7 +1741,7 @@ def scope_violation(domain: str | None, endpoints: list, commands: list,
                     scopes: list) -> str | None:
     """Return the first target outside the allowlist, or None."""
     if not scopes:
-        return None
+        return "no explicit target scope configured"
     if domain and not in_scope(domain, scopes):
         return domain
     for endpoint in endpoints:
@@ -3245,8 +3245,8 @@ def cmd_session(args):
     if args.safe and args.allow_changes:
         raise SystemExit("--safe and --allow-changes are mutually exclusive")
     autonomous = bool(getattr(args, "autonomous", False))
-    if autonomous:
-        args.yes = True
+    if autonomous and not args.yes:
+        raise SystemExit("--autonomous requires a separate explicit --yes acknowledgement")
     events_path = (Path(args.events).expanduser()
                    if getattr(args, "events", None) else None)
     max_steps = effective_max_steps(getattr(args, "max_steps", 0), autonomous)
@@ -3293,6 +3293,8 @@ def cmd_session(args):
 
     goal = args.goal
     scopes = parse_scopes(args.targets)
+    if not scopes and not args.dry_run:
+        raise SystemExit("active session execution requires an explicit --targets allowlist")
     session_id = (getattr(args, "session_id", None)
                   or (resumed or {}).get("id")
                   or datetime.now().strftime("%Y%m%d-%H%M%S"))
@@ -3858,6 +3860,11 @@ def web_plan(have, domain, dc, host, service=None, values=None):
 
 def cmd_web(args):
     """Small local browser UI: choose what you hold, run the next step."""
+    scopes = parse_scopes(args.targets)
+    if not scopes:
+        raise SystemExit("web command execution requires an explicit --targets allowlist")
+    if args.bind not in WEB_LOOPBACK and args.bind != "127.0.0.1" and not args.token:
+        raise SystemExit("non-loopback web binding requires an authentication token")
     import urllib.parse
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -4741,7 +4748,7 @@ def main(argv=None):
     p.add_argument("--timeout", type=float, default=300, help="per-command timeout")
     p.add_argument("--yes", action="store_true", help="run steps without asking")
     p.add_argument("--autonomous", action="store_true",
-                   help="unattended run: implies --yes, never reads stdin, exits "
+                   help="unattended run: requires separate --yes acknowledgement, never reads stdin, exits "
                         "0 goal / 3 stalled / 4 policy-blocked")
     p.add_argument("--events", help="append a JSONL event journal to this path")
     p.add_argument("--max-steps", type=int, default=0,
