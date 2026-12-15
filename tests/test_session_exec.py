@@ -26,7 +26,7 @@ def session_args(tmp_path, **overrides):
         user="bob", password=None, hash=None, pfx=None, users_file=None,
         ccache=None, service=None, goal="tgt", crack=False,
         wordlist="/nonexistent", timeout=5, yes=True, safe=False,
-        allow_changes=False, targets=None, dry_run=False, resume=None,
+        allow_changes=False, targets="lab.test,10.0.0.0/24", dry_run=False, resume=None,
         list_sessions=False, session_id="test-session", json=False,
         no_save=True, no_redact=False, runbook=str(tmp_path / "runbook.md"),
     )
@@ -130,7 +130,7 @@ def test_autonomous_stall_never_prompts_and_exits_three(tmp_path, monkeypatch, c
         raise AssertionError("autonomous mode must not read stdin")
 
     monkeypatch.setattr("builtins.input", no_prompt)
-    args = session_args(tmp_path, yes=False, autonomous=True)
+    args = session_args(tmp_path, yes=True, autonomous=True)
     with pytest.raises(SystemExit) as exc:
         adkit.cmd_session(args)
     assert exc.value.code == 3
@@ -140,7 +140,7 @@ def test_autonomous_stall_never_prompts_and_exits_three(tmp_path, monkeypatch, c
 def test_autonomous_policy_block_exits_four(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(adkit, "print_ladder",
                         one_step("secretsdump.py -just-dc", risk="privilege"))
-    args = session_args(tmp_path, autonomous=True, safe=True, yes=False)
+    args = session_args(tmp_path, autonomous=True, safe=True, yes=True)
     with pytest.raises(SystemExit) as exc:
         adkit.cmd_session(args)
     assert exc.value.code == 4
