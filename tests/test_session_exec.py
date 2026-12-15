@@ -197,7 +197,7 @@ def test_out_of_scope_url_host_embedded_in_command_is_blocked(tmp_path, monkeypa
         adkit, "print_ladder",
         one_step("curl --silent https://outside.example.test/payload"),
     )
-    calls = []
+    calls: list = []
     monkeypatch.setattr(
         adkit, "run_with_failover",
         lambda *args, **kwargs: _record(calls, args, ("", 0, None)),
@@ -214,7 +214,7 @@ def test_in_scope_url_host_embedded_in_command_is_allowed(tmp_path, monkeypatch)
         adkit, "print_ladder",
         one_step("curl --silent https://api.lab.test/health"),
     )
-    calls = []
+    calls: list = []
     monkeypatch.setattr(
         adkit, "run_with_failover",
         lambda *args, **kwargs: _record(calls, args, ("Saved ccache to bob.ccache\\n", 0, None)),
