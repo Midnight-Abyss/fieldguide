@@ -221,4 +221,4 @@ def test_scope_validation_handles_direct_nested_urls_and_rejects_malformed_autho
     direct = "tool --url 'https://portal.lab.test/?return=https://outside.example/path'"
     assert adkit.scope_violation(None, [], [direct], scopes) == "outside.example"
     malformed = "tool --url 'https://[invalid-host/path'"
-    assert adkit.scope_violation(None, [], [malformed], scopes) is None
+    assert adkit.scope_violation(None, [], [malformed], scopes) == "__invalid_url_authority__"
