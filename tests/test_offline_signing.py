@@ -4,6 +4,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+import adkit
+
 from adkit import (
     _canonical_json,
     _sign_offline_payload,
@@ -183,3 +185,43 @@ def test_offline_import_failure_preserves_existing_index_and_cleans_staging(
 
     assert database.read_bytes() == original
     assert list(database.parent.glob("adkit.db.import.*.tmp")) == []
+
+
+
+def _valid_source_manifest():
+    return [
+        {
+            "name": name,
+            "source_url": url,
+            "revision": "a" * 40,
+            "content_digest": "b" * 64,
+            "retrieved_at": "2026-12-15T00:00:00+00:00",
+            "license_metadata": {"status": "not-found", "files": []},
+        }
+        for name, url in adkit.REPOS.items()
+    ]
+
+
+def test_source_manifest_retrieval_timestamps_require_timezone_offsets():
+    manifest = _valid_source_manifest()
+    adkit._validate_source_manifest(manifest)
+
+    manifest[0] = {**manifest[0], "retrieved_at": "2026-12-15T00:00:00"}
+    with pytest.raises(ValueError, match="invalid source retrieval timestamp"):
+        adkit._validate_source_manifest(manifest)
+
+
+def test_offline_bundle_export_timestamp_requires_timezone_offset(tmp_path):
+    private, public = _keypair(tmp_path)
+    payload = {
+        "format": "adkit-offline-index",
+        "format_version": 1,
+        "schema_version": adkit.SCHEMA_VERSION,
+        "exported_at": "2026-12-15T00:00:00",
+        "source_manifest": _valid_source_manifest(),
+        "entries": [],
+    }
+    bundle = _signed_bundle(payload, private)
+
+    with pytest.raises(ValueError, match="offline bundle export timestamp is invalid"):
+        adkit._validate_offline_bundle(bundle, [public])
