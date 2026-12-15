@@ -639,3 +639,20 @@ adkit import adkit-bundle.json --trusted-public-key ./publisher-public.pem
 ```
 
 The import path verifies the signature against independently provisioned trusted public keys. Repeat `--trusted-public-key` to support a bounded key-rotation overlap. Signed bundles are rejected unless at least one trusted key is supplied; supplying trusted keys also rejects unsigned bundles. Keep private keys outside the repository and distribute public keys through an authenticated channel. The bundle SHA-256 checksum remains a corruption check, not a publisher identity mechanism.
+
+### Rotation and emergency revocation
+
+1. Generate a replacement Ed25519 key pair in a protected environment; do not commit either key.
+2. Distribute the replacement public key through the authenticated trust-distribution channel and verify its fingerprint out of band.
+3. During the transition, import with both keys trusted:
+
+   ```sh
+   adkit import adkit-bundle.json \
+     --trusted-public-key ./retiring-public.pem \
+     --trusted-public-key ./replacement-public.pem
+   ```
+
+4. Switch publishers to the replacement private key. After consumers have migrated, remove the retiring public key from their trusted-key configuration.
+5. If a private key is suspected compromised, remove its public key from every import trust set immediately and distribute the updated trust set through the authenticated channel. Bundles signed only by the revoked key will then fail verification.
+
+The importer has no online certificate-revocation service or automatic trust-store synchronization. Revocation is enforced by the public keys supplied at import time; operators must distribute and maintain that trust set. Keep a protected record of key fingerprints and rotation dates.
