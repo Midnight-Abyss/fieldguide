@@ -1699,9 +1699,13 @@ COMMAND_URL_RE = re.compile(r"""(?i)\b(?:https?|ldaps?|ftp|smb)://[^\s"']+""")
 
 def command_url_hosts(command: str):
     """Yield DNS hosts in command URLs, including bounded nested redirect parameters."""
+    matches = list(COMMAND_URL_RE.finditer(command or ""))
+    if len(matches) > 64:
+        yield "__invalid_url_authority__"
+        return
     pending = [
         (match.group(0).rstrip(".,;)"), 0)
-        for match in COMMAND_URL_RE.finditer(command or "")
+        for match in matches
     ]
     visited = set()
     while pending:
@@ -1725,7 +1729,12 @@ def command_url_hosts(command: str):
         # Decode and inspect at most two nested URL layers; fail-closed scope
         # validation must not treat the approved wrapper host as the only target.
         if depth < 2 and parsed.query:
-            for _key, value in parse_qsl(parsed.query, keep_blank_values=True):
+            try:
+                query_pairs = parse_qsl(parsed.query, keep_blank_values=True, max_num_fields=64)
+            except ValueError:
+                yield "__invalid_url_authority__"
+                continue
+            for _key, value in query_pairs:
                 nested = value.strip()
                 if re.match(r"(?i)^(?:https?|ldaps?|ftp|smb)://", nested):
                     pending.append((nested, depth + 1))
