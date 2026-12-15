@@ -4191,7 +4191,12 @@ def _read_signing_key(path: str | Path, *, private: bool):
     key_path = Path(path).expanduser()
     if key_path.is_symlink():
         raise ValueError("signing key paths must not be symbolic links")
-    descriptor = os.open(key_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    open_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    # Opening a FIFO for reading can block before fstat() gets a chance to
+    # reject the non-regular file. O_NONBLOCK keeps special-file rejection
+    # bounded; it has no effect on ordinary regular-file reads.
+    open_flags |= getattr(os, "O_NONBLOCK", 0)
+    descriptor = os.open(key_path, open_flags)
     try:
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
