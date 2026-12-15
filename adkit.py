@@ -4198,9 +4198,15 @@ def _read_signing_key(path: str | Path, *, private: bool):
             raise ValueError("signing key must be a regular file no larger than 64 KiB")
         if private and os.name == "posix" and info.st_mode & 0o077:
             raise ValueError("private signing key permissions must be owner-only")
-        raw = os.read(descriptor, 65537)
-        if len(raw) > 65536:
-            raise ValueError("signing key exceeds the 64 KiB limit")
+        chunks = bytearray()
+        while True:
+            chunk = os.read(descriptor, min(8192, 65537 - len(chunks)))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+            if len(chunks) > 65536:
+                raise ValueError("signing key exceeds the 64 KiB limit")
+        raw = bytes(chunks)
     finally:
         os.close(descriptor)
     if private:
