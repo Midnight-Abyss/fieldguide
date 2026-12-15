@@ -202,3 +202,8 @@ def test_web_listener_requires_scope_and_remote_authentication():
         adkit.cmd_web(
             SimpleNamespace(targets="10.0.0.0/24", bind="0.0.0.0", token=None)
         )
+
+
+def test_missing_endpoint_values_do_not_crash_scope_validation():
+    assert not adkit.in_scope(None, ["10.0.0.0/24"])
+    assert adkit.scope_violation(None, [None], [], ["10.0.0.0/24"]) is None
