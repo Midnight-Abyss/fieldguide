@@ -43,7 +43,7 @@ def serving(monkeypatch, **overrides):
     RecordingServer.ready = threading.Event()
     monkeypatch.setattr(http.server, "ThreadingHTTPServer", RecordingServer)
     ns = SimpleNamespace(bind="127.0.0.1", port=0, timeout=5, token=TOKEN,
-                         allow_changes=False, targets=None)
+                         allow_changes=False, targets="lab.test,10.0.0.0/24")
     for key, value in overrides.items():
         setattr(ns, key, value)
     thread = threading.Thread(target=adkit.cmd_web, args=(ns,), daemon=True)
@@ -60,8 +60,10 @@ def serving(monkeypatch, **overrides):
 
 def request(base, path, *, method="GET", headers=None, body=None):
     """Return (status, body text). HTTP errors are values, not exceptions."""
+    request_headers = dict(headers or {})
+    request_headers.setdefault("X-ADKIT-Token", TOKEN)
     req = urllib.request.Request(base + path, method=method,
-                                data=body, headers=headers or {})
+                                data=body, headers=request_headers)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
             return resp.status, resp.read().decode()
@@ -95,13 +97,13 @@ def test_foreign_origin_is_403_before_the_token_check(monkeypatch):
 
 def test_unknown_path_is_404_even_with_a_token(monkeypatch):
     with serving(monkeypatch) as base:
-        status, _ = request(base, f"/api/nope?token={TOKEN}")
+        status, _ = request(base, f"/api/nope")
     assert status == 404
 
 
 def test_next_returns_a_plan_for_an_authorized_request(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/next?token={TOKEN}&have=hash")
+        status, body = request(base, f"/api/next?have=hash")
     assert status == 200
     plan = json.loads(body)
     assert plan["state"] == "hash"
@@ -110,28 +112,28 @@ def test_next_returns_a_plan_for_an_authorized_request(indexed, monkeypatch):
 
 def test_unknown_ladder_state_is_400(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/next?token={TOKEN}&have=nonsense")
+        status, body = request(base, f"/api/next?have=nonsense")
     assert status == 400
     assert "no ladder" in json.loads(body)["error"]
 
 
 def test_search_returns_results(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/search?token={TOKEN}&q=awk")
+        status, body = request(base, f"/api/search?q=awk")
     assert status == 200
     assert [r["name"] for r in json.loads(body)["results"]] == ["awk"]
 
 
 def test_run_requires_json_content_type(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, _ = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, _ = request(base, f"/api/run", method="POST",
                             headers={"Content-Type": "text/plain"}, body=b"{}")
     assert status == 415
 
 
 def test_run_rejects_an_oversized_body(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, _ = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, _ = request(base, f"/api/run", method="POST",
                             headers={"Content-Type": "application/json",
                                      "Content-Length": str(adkit.WEB_MAX_BODY + 1)},
                             body=b"{}")
@@ -140,14 +142,14 @@ def test_run_rejects_an_oversized_body(indexed, monkeypatch):
 
 def test_run_rejects_invalid_json(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, _ = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, _ = request(base, f"/api/run", method="POST",
                             headers={"Content-Type": "application/json"}, body=b"{")
     assert status == 400
 
 
 def test_run_rejects_a_command_outside_the_plan(indexed, monkeypatch):
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, body = request(base, f"/api/run", method="POST",
                                headers={"Content-Type": "application/json"},
                                body=json.dumps({"have": "hash", "cmd": "rm -rf /"}).encode())
     assert status == 400
@@ -164,7 +166,7 @@ def _fixed_plan(risk="read"):
 def test_write_step_is_403_without_allow_changes(indexed, monkeypatch):
     monkeypatch.setattr(adkit, "web_plan", lambda *a, **kw: _fixed_plan("write"))
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, body = request(base, f"/api/run", method="POST",
                                headers={"Content-Type": "application/json"},
                                body=json.dumps({"have": "hash", "cmd": "whoami"}).encode())
     assert status == 403
@@ -174,7 +176,7 @@ def test_write_step_is_403_without_allow_changes(indexed, monkeypatch):
 def test_target_outside_scope_is_403(indexed, monkeypatch):
     monkeypatch.setattr(adkit, "web_plan", lambda *a, **kw: _fixed_plan("read"))
     with serving(monkeypatch, targets="10.0.0.0/24") as base:
-        status, body = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, body = request(base, f"/api/run", method="POST",
                                headers={"Content-Type": "application/json"},
                                body=json.dumps({"have": "hash", "cmd": "whoami",
                                                 "dc": "192.168.1.5"}).encode())
@@ -188,7 +190,7 @@ def test_authorized_run_returns_output_evidence_and_next_state(indexed, monkeypa
     monkeypatch.setattr(adkit, "run_command",
                         lambda cmd, timeout: _record(calls, cmd, "NT AUTHORITY\\SYSTEM"))
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, body = request(base, f"/api/run", method="POST",
                                headers={"Content-Type": "application/json"},
                                body=json.dumps({"have": "hash", "cmd": "whoami"}).encode())
     assert status == 200
@@ -205,7 +207,7 @@ def test_real_plan_survives_a_full_plan_run_round_trip(indexed, monkeypatch):
                         lambda cmd, timeout: _record(ran, cmd, "NT AUTHORITY\\SYSTEM"))
     with serving(monkeypatch) as base:
         status, body = request(
-            base, f"/api/next?token={TOKEN}&have=hash&domain=lab.test&dc=10.0.0.1")
+            base, f"/api/next?have=hash&domain=lab.test&dc=10.0.0.1")
         assert status == 200
         plan = json.loads(body)
         step = next(s for s in plan["steps"]
@@ -215,7 +217,7 @@ def test_real_plan_survives_a_full_plan_run_round_trip(indexed, monkeypatch):
         assert "lab.test" in " ".join(step["commands"])
 
         status, body = request(
-            base, f"/api/run?token={TOKEN}", method="POST",
+            base, f"/api/run", method="POST",
             headers={"Content-Type": "application/json"},
             body=json.dumps({"have": "hash", "domain": "lab.test",
                              "dc": "10.0.0.1", "cmd": cmd}).encode())
@@ -237,7 +239,7 @@ def test_timeout_is_504(indexed, monkeypatch):
 
     monkeypatch.setattr(adkit, "run_command", boom)
     with serving(monkeypatch) as base:
-        status, body = request(base, f"/api/run?token={TOKEN}", method="POST",
+        status, body = request(base, f"/api/run", method="POST",
                                headers={"Content-Type": "application/json"},
                                body=json.dumps({"have": "hash", "cmd": "whoami"}).encode())
     assert status == 504
