@@ -1722,7 +1722,7 @@ def parse_scopes(value: str | None) -> list:
 
 def in_scope(value: str, scopes: list) -> bool:
     """A value is in scope if it matches a CIDR, an IP, or a domain suffix."""
-    if not scopes:
+    if not isinstance(value, str) or not value.strip() or not scopes:
         return False
     for scope in scopes:
         try:
@@ -1745,7 +1745,9 @@ def scope_violation(domain: str | None, endpoints: list, commands: list,
     if domain and not in_scope(domain, scopes):
         return domain
     for endpoint in endpoints:
-        if not in_scope(endpoint, scopes):
+        if endpoint is None or endpoint == "":
+            continue
+        if not in_scope(str(endpoint), scopes):
             return endpoint
     for cmd in commands:
         for ip in command_ip_literals(cmd or ""):
