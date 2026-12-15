@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import stat
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -152,3 +153,52 @@ def test_scope_enforcement_handles_ipv4_mapped_ipv6_without_false_ipv4_hit():
     assert adkit.scope_violation(
         None, [], ["tool --target ::ffff:192.0.2.10"], scopes
     ) is None
+
+
+def test_empty_target_scope_fails_closed():
+    assert not adkit.in_scope("10.0.0.1", [])
+    assert adkit.scope_violation("lab.test", ["10.0.0.1"], [], []) == (
+        "no explicit target scope configured"
+    )
+
+
+def test_autonomous_session_requires_separate_yes_acknowledgement():
+    args = SimpleNamespace(
+        safe=False,
+        allow_changes=False,
+        autonomous=True,
+        yes=False,
+    )
+    with pytest.raises(SystemExit, match="separate explicit --yes"):
+        adkit.cmd_session(args)
+
+
+def test_active_session_requires_explicit_target_allowlist():
+    args = SimpleNamespace(
+        safe=False,
+        allow_changes=False,
+        autonomous=False,
+        yes=False,
+        events=None,
+        max_steps=0,
+        list_sessions=False,
+        resume=None,
+        domain="lab.test",
+        dc="10.0.0.1",
+        host=None,
+        dry_run=False,
+        have="no_creds",
+        goal="hash",
+        targets=None,
+    )
+    with pytest.raises(SystemExit, match="explicit --targets"):
+        adkit.cmd_session(args)
+
+
+def test_web_listener_requires_scope_and_remote_authentication():
+    with pytest.raises(SystemExit, match="explicit --targets"):
+        adkit.cmd_web(SimpleNamespace(targets=None, bind="127.0.0.1", token=None))
+    with pytest.raises(SystemExit, match="authentication token"):
+        adkit.cmd_web(
+            SimpleNamespace(targets="10.0.0.0/24", bind="0.0.0.0", token=None)
+        )
