@@ -1768,20 +1768,57 @@ def parse_scopes(value: str | None) -> list:
     return split_targets(value)
 
 
+def _normalize_scope_domain(value: str) -> str | None:
+    """Canonicalize DNS names for case-insensitive, IDNA-aware scope checks."""
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip().rstrip(".")
+    if candidate.startswith("*."):
+        candidate = candidate[2:]
+    if not candidate or len(candidate) > 253 or "/" in candidate or ":" in candidate:
+        return None
+    try:
+        ascii_name = candidate.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+    labels = ascii_name.split(".")
+    if any(not label or len(label) > 63 for label in labels):
+        return None
+    return ascii_name
+
+
 def in_scope(value: str, scopes: list) -> bool:
-    """A value is in scope if it matches a CIDR, an IP, or a domain suffix."""
+    """Match IP/CIDR or canonical DNS suffixes (case- and IDNA-insensitive)."""
     if not isinstance(value, str) or not value.strip() or not scopes:
         return False
-    for scope in scopes:
-        try:
-            if "/" in scope:
-                if ipaddress.ip_address(value) in ipaddress.ip_network(scope, strict=False):
+    candidate = value.strip()
+    try:
+        address = ipaddress.ip_address(candidate.strip("[]"))
+    except ValueError:
+        address = None
+    if address is not None:
+        for scope in scopes:
+            if not isinstance(scope, str):
+                continue
+            try:
+                if "/" in scope and address in ipaddress.ip_network(scope, strict=False):
                     return True
-            elif ipaddress.ip_address(value) == ipaddress.ip_address(scope):
-                return True
-        except ValueError:
-            if value == scope or value.endswith("." + scope.lstrip("*.")):
-                return True
+                if "/" not in scope and address == ipaddress.ip_address(scope):
+                    return True
+            except ValueError:
+                continue
+        return False
+
+    normalized_value = _normalize_scope_domain(candidate)
+    if normalized_value is None:
+        return False
+    for scope in scopes:
+        normalized_scope = _normalize_scope_domain(scope)
+        if normalized_scope and (
+            normalized_value == normalized_scope
+            or normalized_value.endswith("." + normalized_scope)
+        ):
+            return True
     return False
 
 
