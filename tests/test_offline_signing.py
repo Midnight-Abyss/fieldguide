@@ -224,3 +224,54 @@ def test_offline_bundle_export_timestamp_requires_timezone_offset(tmp_path):
 
     with pytest.raises(ValueError, match="offline bundle export timestamp is invalid"):
         adkit._validate_offline_bundle(bundle, [public])
+
+def test_offline_import_preserves_primary_error_when_staging_cleanup_fails(
+    tmp_path, monkeypatch, capsys
+):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    database = tmp_path / "data" / "adkit.db"
+    database.parent.mkdir()
+    original = b"previous-valid-index"
+    database.write_bytes(original)
+    bundle_path = tmp_path / "bundle.json"
+    bundle_path.write_text("test fixture")
+
+    monkeypatch.setattr(adkit, "DB", database)
+    monkeypatch.setattr(adkit, "_read_offline_bundle", lambda _path: {})
+    monkeypatch.setattr(
+        adkit,
+        "_validate_offline_bundle",
+        lambda *_args: (
+            [],
+            {},
+            {
+                "bundle_sha256": "a" * 64,
+                "exported_at": "2026-12-15T00:00:00Z",
+                "total_techniques": 0,
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        adkit.os,
+        "replace",
+        lambda *_args: (_ for _ in ()).throw(OSError("primary replacement failure")),
+    )
+    original_unlink = Path.unlink
+
+    def fail_staging_unlink(path, *args, **kwargs):
+        if path.name.startswith("adkit.db.import."):
+            raise OSError("secondary cleanup failure")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_staging_unlink)
+
+    with pytest.raises(OSError, match="primary replacement failure"):
+        adkit.cmd_import(
+            SimpleNamespace(bundle=str(bundle_path), trusted_public_key=None)
+        )
+
+    assert database.read_bytes() == original
+    assert "failed to remove offline import staging file" in capsys.readouterr().err
+    assert len(list(database.parent.glob("adkit.db.import.*.tmp"))) == 1
