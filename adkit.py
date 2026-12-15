@@ -3706,7 +3706,7 @@ async function plan(nextState){
   if(nextState){document.getElementById('have').value=nextState}
   const r=await fetch('/api/next?'+params(),{headers:authHeaders()});
   const data=await r.json();
-  const box=document.getElementById('steps'); box.innerHTML='';
+  const box=document.getElementById('steps'); box.replaceChildren();
   if(data.error){box.textContent=data.error;return}
   document.getElementById('state').textContent='state: '+data.state;
   for(const step of data.steps){
@@ -3732,7 +3732,7 @@ async function plan(nextState){
 async function search(){
   const q=document.getElementById('search').value.trim(); if(!q) return;
   const r=await fetch('/api/search?q='+encodeURIComponent(q),{headers:authHeaders()});
-  const data=await r.json(); const box=document.getElementById('results'); box.innerHTML='';
+  const data=await r.json(); const box=document.getElementById('results'); box.replaceChildren();
   if(data.error){box.textContent=data.error;return}
   for(const item of data.results){
     const div=document.createElement('div'); div.className='step';
@@ -3746,7 +3746,7 @@ async function search(){
 }
 async function history(){
   const r=await fetch('/api/history',{headers:authHeaders()});
-  const data=await r.json(); const box=document.getElementById('results'); box.innerHTML='';
+  const data=await r.json(); const box=document.getElementById('results'); box.replaceChildren();
   if(data.error){box.textContent=data.error;return}
   for(const item of data.sessions){
     const div=document.createElement('div'); div.className='step';
