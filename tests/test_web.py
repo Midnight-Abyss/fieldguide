@@ -58,10 +58,11 @@ def serving(monkeypatch, **overrides):
         thread.join(5)
 
 
-def request(base, path, *, method="GET", headers=None, body=None):
+def request(base, path, *, method="GET", headers=None, body=None, auth=True):
     """Return (status, body text). HTTP errors are values, not exceptions."""
     request_headers = dict(headers or {})
-    request_headers.setdefault("X-ADKIT-Token", TOKEN)
+    if auth:
+        request_headers.setdefault("X-ADKIT-Token", TOKEN)
     req = urllib.request.Request(base + path, method=method,
                                 data=body, headers=request_headers)
     try:
@@ -83,7 +84,7 @@ def test_root_serves_the_page_without_a_token(monkeypatch):
 
 def test_missing_token_is_401(monkeypatch):
     with serving(monkeypatch) as base:
-        status, body = request(base, "/api/next")
+        status, body = request(base, "/api/next", auth=False)
     assert status == 401
     assert json.loads(body)["error"] == "token required"
 
