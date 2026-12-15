@@ -1694,7 +1694,7 @@ def risk_allowed(risk: str, safe: bool = False, allow_changes: bool = False) -> 
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6_CANDIDATE_RE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:.]{2,}(?![0-9A-Fa-f:])")
 
-COMMAND_URL_RE = re.compile(r"""(?i)\\b(?:https?|ldaps?|ftp|smb)://[^\\s\\\"'<>]+""")
+COMMAND_URL_RE = re.compile(r"""(?i)\b(?:https?|ldaps?|ftp|smb)://[^\s"']+""")
 
 
 def command_url_hosts(command: str):
