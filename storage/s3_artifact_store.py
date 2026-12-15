@@ -24,7 +24,14 @@ class S3ArtifactStore:
         *,
         max_bundle_bytes: int = 64 * 1024 * 1024,
     ):
-        if not isinstance(bucket, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket.strip()):
+        bucket_name = bucket.strip() if isinstance(bucket, str) else ""
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket_name)
+            or ".." in bucket_name
+            or ".-" in bucket_name
+            or "-." in bucket_name
+            or re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", bucket_name)
+        ):
             raise ValueError("A valid S3 bucket name is required")
         if (
             not isinstance(prefix, str)
