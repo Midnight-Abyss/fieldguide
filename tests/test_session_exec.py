@@ -189,3 +189,37 @@ def test_dry_run_never_calls_the_runner(tmp_path, monkeypatch, capsys):
                         lambda *a, **kw: _record(calls, a, ("", 0, None)))
     adkit.cmd_session(session_args(tmp_path, dry_run=True))
     assert calls == []
+
+
+
+def test_out_of_scope_url_host_embedded_in_command_is_blocked(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        adkit, "print_ladder",
+        one_step("curl --silent https://outside.example.test/payload"),
+    )
+    calls = []
+    monkeypatch.setattr(
+        adkit, "run_with_failover",
+        lambda *args, **kwargs: _record(calls, args, ("", 0, None)),
+    )
+
+    adkit.cmd_session(session_args(tmp_path, targets="lab.test,10.0.0.0/24"))
+
+    assert calls == []
+    assert "outside.example.test is out of scope" in capsys.readouterr().out
+
+
+def test_in_scope_url_host_embedded_in_command_is_allowed(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        adkit, "print_ladder",
+        one_step("curl --silent https://api.lab.test/health"),
+    )
+    calls = []
+    monkeypatch.setattr(
+        adkit, "run_with_failover",
+        lambda *args, **kwargs: _record(calls, args, ("Saved ccache to bob.ccache\\n", 0, None)),
+    )
+
+    adkit.cmd_session(session_args(tmp_path))
+
+    assert len(calls) == 1
