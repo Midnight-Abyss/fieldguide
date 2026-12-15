@@ -4481,8 +4481,20 @@ def cmd_import(args):
         os.replace(staging, DB)
     except BaseException:
         if connection is not None:
-            connection.close()
-        staging.unlink(missing_ok=True)
+            try:
+                connection.close()
+            except Exception as cleanup_error:
+                print(
+                    f"warning: failed to close offline import staging database: {cleanup_error}",
+                    file=sys.stderr,
+                )
+        try:
+            staging.unlink(missing_ok=True)
+        except OSError as cleanup_error:
+            print(
+                f"warning: failed to remove offline import staging file: {cleanup_error}",
+                file=sys.stderr,
+            )
         raise
     print(
         f"imported {len(entries)} entries / {summary['total_techniques']} techniques "
