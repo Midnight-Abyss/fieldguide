@@ -207,3 +207,18 @@ def test_web_listener_requires_scope_and_remote_authentication():
 def test_missing_endpoint_values_do_not_crash_scope_validation():
     assert not adkit.in_scope(None, ["10.0.0.0/24"])
     assert adkit.scope_violation(None, [None], [], ["10.0.0.0/24"]) is None
+
+
+def test_scope_validation_inspects_nested_redirect_urls():
+    scopes = ["lab.test"]
+    command = "curl 'https://portal.lab.test/continue?next=https%3A%2F%2Fevil.example%2Flanding'"
+    assert adkit.command_url_hosts(command) == ["portal.lab.test", "evil.example"]
+    assert adkit.scope_violation(None, [], [command], scopes) == "evil.example"
+
+
+def test_scope_validation_handles_direct_nested_urls_and_rejects_malformed_authorities():
+    scopes = ["lab.test"]
+    direct = "tool --url 'https://portal.lab.test/?return=https://outside.example/path'"
+    assert adkit.scope_violation(None, [], [direct], scopes) == "outside.example"
+    malformed = "tool --url 'https://[invalid-host/path'"
+    assert adkit.scope_violation(None, [], [malformed], scopes) is None
