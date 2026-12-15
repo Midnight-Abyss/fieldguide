@@ -4117,7 +4117,9 @@ def _validate_source_manifest(manifest) -> dict:
         if not isinstance(retrieved_at, str):
             raise ValueError(f"invalid source retrieval timestamp for {name}")
         try:
-            datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
+            parsed_retrieved_at = datetime.fromisoformat(retrieved_at.replace("Z", "+00:00"))
+            if parsed_retrieved_at.tzinfo is None or parsed_retrieved_at.utcoffset() is None:
+                raise ValueError("timestamp must include a timezone")
         except ValueError as exc:
             raise ValueError(f"invalid source retrieval timestamp for {name}") from exc
         license_meta = item.get("license_metadata")
@@ -4276,7 +4278,9 @@ def _validate_offline_bundle(bundle: dict, trusted_public_key_paths=None) -> tup
     if not isinstance(exported_at, str):
         raise ValueError("offline bundle export timestamp is invalid")
     try:
-        datetime.fromisoformat(exported_at.replace("Z", "+00:00"))
+        parsed_exported_at = datetime.fromisoformat(exported_at.replace("Z", "+00:00"))
+        if parsed_exported_at.tzinfo is None or parsed_exported_at.utcoffset() is None:
+            raise ValueError("timestamp must include a timezone")
     except ValueError as exc:
         raise ValueError("offline bundle export timestamp is invalid") from exc
     manifest = _validate_source_manifest(bundle.get("source_manifest"))
