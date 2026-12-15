@@ -180,3 +180,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Added failure-injection tests for both staged-index creation and the final atomic replacement step.
 - Each test starts with an existing index, forces the selected failure, and verifies the prior index bytes remain unchanged and the temporary import database is removed.
 - This validates application-level rollback/cleanup for those two failure points. It does not simulate every filesystem's power-loss behavior, guarantee directory-entry durability after sudden power failure, or replace Windows/macOS filesystem qualification.
+
+
+
+## Implementation update — 2026-12-15 (offline provenance timestamp validation)
+
+- Offline bundle export timestamps and source-manifest retrieval timestamps now require an explicit UTC offset or timezone. Previously, naive ISO-8601 timestamps were accepted even though the provenance contract represents point-in-time events.
+- Added regressions for naive source retrieval timestamps and a signed bundle carrying a naive export timestamp.
+- This tightens provenance consistency; it does not independently prove that a publisher's claimed retrieval time is truthful. Signature trust and upstream source verification remain separate controls.
