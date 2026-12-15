@@ -278,3 +278,14 @@ def test_offline_import_preserves_primary_error_when_staging_cleanup_fails(
     assert database.read_bytes() == original
     assert "failed to remove offline import staging file" in capsys.readouterr().err
     assert len(list(database.parent.glob("adkit.db.import.*.tmp"))) == 1
+
+def test_offline_bundle_reader_rejects_symlinks_and_non_regular_files(tmp_path):
+    payload = tmp_path / "bundle.json"
+    payload.write_text('{"format":"adkit-offline-index"}')
+    alias = tmp_path / "bundle-alias.json"
+    alias.symlink_to(payload)
+
+    with pytest.raises(ValueError, match="regular file|safely open"):
+        adkit._read_offline_bundle(alias)
+    with pytest.raises(ValueError, match="regular file"):
+        adkit._read_offline_bundle(tmp_path)
