@@ -216,3 +216,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Added a deterministic boundary test for the iterative offline JSON complexity validator.
 - The exact configured node budget is accepted; one additional node is rejected with the structural-limit error.
 - The test lowers the module limit locally rather than allocating a multi-million-node fixture, exercising the real boundary logic without excessive CI memory use.
+
+
+## Implementation update — 2026-12-15 (S3 bucket-name validation)
+
+- Tightened S3 bucket configuration validation to reject IPv4-address-shaped names, adjacent periods, period-hyphen adjacency, invalid length, uppercase and invalid edge characters before any client operation.
+- Added positive and negative constructor tests for DNS-compatible bucket names.
+- This validates local configuration only; AWS-side bucket existence, ownership, policy, region and access controls remain external deployment checks.
