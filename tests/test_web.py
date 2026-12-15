@@ -241,3 +241,13 @@ def test_timeout_is_504(indexed, monkeypatch):
                                body=json.dumps({"have": "hash", "cmd": "whoami"}).encode())
     assert status == 504
     assert json.loads(body)["error"] == "timed out"
+
+def test_web_ui_renders_untrusted_content_without_html_sinks():
+    """Upstream/plugin/session strings must remain text, never executable markup."""
+    from pathlib import Path
+
+    source = Path(adkit.__file__).read_text(encoding="utf-8")
+    assert ".innerHTML" not in source
+    assert "textContent=String(step.target||'')" in source
+    assert "textContent=String(item.name||'')" in source
+    assert "textContent=String(item.id||'')" in source
