@@ -305,3 +305,10 @@ def test_offline_bundle_reader_normalizes_json_parser_recursion_error(tmp_path, 
     monkeypatch.setattr(adkit.json, "loads", lambda *_args, **_kwargs: (_ for _ in ()).throw(RecursionError()))
     with pytest.raises(ValueError, match="nesting limits"):
         adkit._read_offline_bundle(path)
+
+
+def test_offline_bundle_json_node_budget_accepts_boundary_and_rejects_overflow(monkeypatch):
+    monkeypatch.setattr(adkit, "OFFLINE_IMPORT_MAX_JSON_NODES", 3)
+    adkit._validate_json_complexity([1, 2])
+    with pytest.raises(ValueError, match="structural node limit"):
+        adkit._validate_json_complexity([1, 2, 3])
