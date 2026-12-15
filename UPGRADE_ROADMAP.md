@@ -223,3 +223,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Tightened S3 bucket configuration validation to reject IPv4-address-shaped names, adjacent periods, period-hyphen adjacency, invalid length, uppercase and invalid edge characters before any client operation.
 - Added positive and negative constructor tests for DNS-compatible bucket names.
 - This validates local configuration only; AWS-side bucket existence, ownership, policy, region and access controls remain external deployment checks.
+
+
+## Implementation update — 2026-12-15 (S3 artifact streaming reads)
+
+- S3 artifact downloads now accumulate short body reads in bounded 64 KiB chunks until EOF instead of assuming one `read(max_bytes + 1)` call returns the complete object.
+- The reader requests at most the remaining byte budget plus one sentinel byte, aborts immediately when the configured maximum is exceeded, and closes the response body on every exit path.
+- Added tests for short-read accumulation, declared-length verification, over-limit streams and body closure.
+- The adapter still provides transport digest verification only; Ed25519 signature verification remains the authenticity boundary.
