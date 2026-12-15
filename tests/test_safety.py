@@ -252,3 +252,10 @@ def test_scope_domain_matching_rejects_invalid_or_empty_dns_labels():
     assert not adkit.in_scope("host..lab.test", ["lab.test"])
     assert not adkit.in_scope(".lab.test", ["lab.test"])
     assert not adkit.in_scope("host.lab.test", ["..lab.test"])
+
+
+def test_scope_validation_rejects_empty_url_port_delimiter():
+    command = "curl 'https://portal.lab.test:/check'"
+    assert adkit.scope_violation(None, [], [command], ["lab.test"]) == (
+        "__invalid_url_authority__"
+    )
