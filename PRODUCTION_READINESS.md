@@ -4,12 +4,15 @@
 **Assessment scope:** public repository, default branch `main`.
 
 ## What is established
+- Active session and web execution fail closed without an explicit `--targets` allowlist; `--autonomous` requires a separate `--yes` acknowledgement.
+- Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
+- Query-string tokens are rejected; web API tests verify header-based authentication and rejection of query credentials.
 - Risk classification, target-scope checks, command-plan validation and operator prompts are present in the execution workflow.
 - Active session and web execution now fail closed without an explicit `--targets` allowlist; `--autonomous` requires a separate `--yes` acknowledgement.
 - Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
 - The local web UI renders indexed/upstream/session data through text nodes rather than `innerHTML`, closing a stored-XSS sink.
 - Session files are written with restrictive file permissions on POSIX systems.
-- Current branch head: `19dce86b8db307f33d8b6b5c783c49cecaf31500`.
+- Current branch head: `047fc2b5eb19d27b1d7a09296149b6e7c0fa0304`.
 
 ## Remaining Tier 4 gates
 1. Treat every command and plugin artifact as untrusted; add signed source provenance and a reviewed command allowlist.
