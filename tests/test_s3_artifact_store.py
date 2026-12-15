@@ -41,7 +41,6 @@ def test_s3_bundle_transport_rejects_traversal_and_tampering():
         store.get_signed_bundle("release-001.bundle")
 
 
-
 def test_s3_bundle_transport_enforces_upload_and_download_size_limits():
     client = FakeS3()
     store = S3ArtifactStore(client, "private-artifacts", max_bundle_bytes=8)
@@ -65,6 +64,7 @@ def test_s3_bundle_transport_enforces_upload_and_download_size_limits():
 def test_s3_bundle_transport_closes_body_after_read():
     class CloseTrackingBody(BytesIO):
         closed_after_read = False
+
         def close(self):
             self.closed_after_read = True
             super().close()
@@ -97,3 +97,41 @@ def test_s3_bucket_and_prefix_configuration_are_validated():
         S3ArtifactStore(client, "bad bucket")
     with pytest.raises(ValueError):
         S3ArtifactStore(client, "valid-bucket", "safe//but-empty")
+
+
+@pytest.mark.parametrize("metadata", [None, [], "sha256", 7])
+def test_s3_download_rejects_non_mapping_metadata(metadata):
+    class MalformedMetadataS3(FakeS3):
+        def get_object(self, Bucket, Key):
+            item = self.items[Key]
+            return {"Body": BytesIO(item["body"]), "Metadata": metadata}
+
+    client = MalformedMetadataS3()
+    store = S3ArtifactStore(client, "private-artifacts")
+    store.put_signed_bundle("release.bundle", b"bundle")
+    with pytest.raises(ArtifactIntegrityError, match="metadata"):
+        store.get_signed_bundle("release.bundle")
+
+
+@pytest.mark.parametrize("digest", [None, 7, [], "not-a-digest"])
+def test_s3_download_rejects_non_string_or_malformed_digest(digest):
+    class MalformedDigestS3(FakeS3):
+        def get_object(self, Bucket, Key):
+            item = self.items[Key]
+            return {"Body": BytesIO(item["body"]), "Metadata": {"sha256": digest}}
+
+    client = MalformedDigestS3()
+    store = S3ArtifactStore(client, "private-artifacts")
+    store.put_signed_bundle("release.bundle", b"bundle")
+    with pytest.raises(ArtifactIntegrityError, match="digest"):
+        store.get_signed_bundle("release.bundle")
+
+
+def test_s3_download_rejects_non_mapping_response():
+    class MalformedResponseS3(FakeS3):
+        def get_object(self, Bucket, Key):
+            return []
+
+    store = S3ArtifactStore(MalformedResponseS3(), "private-artifacts")
+    with pytest.raises(ArtifactIntegrityError, match="response metadata"):
+        store.get_signed_bundle("release.bundle")
