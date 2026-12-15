@@ -233,3 +233,22 @@ def test_scope_validation_bounds_nested_url_expansion():
 def test_scope_validation_rejects_out_of_range_url_ports():
     command = "curl 'https://portal.lab.test:99999/check'"
     assert adkit.scope_violation(None, [], [command], ["lab.test"]) == "__invalid_url_authority__"
+
+
+def test_scope_domain_matching_is_case_and_trailing_dot_insensitive():
+    scopes = ["LAB.TEST."]
+    assert adkit.in_scope("DC.LAB.TEST.", scopes)
+    assert adkit.in_scope("lab.test", scopes)
+    assert not adkit.in_scope("lab.test.attacker.example", scopes)
+
+
+def test_scope_domain_matching_uses_idna_ascii_canonicalization():
+    assert adkit.in_scope("shop.bücher.example", ["xn--bcher-kva.example"])
+    assert adkit.in_scope("shop.xn--bcher-kva.example", ["bücher.example"])
+    assert not adkit.in_scope("bücher.example.evil", ["bücher.example"])
+
+
+def test_scope_domain_matching_rejects_invalid_or_empty_dns_labels():
+    assert not adkit.in_scope("host..lab.test", ["lab.test"])
+    assert not adkit.in_scope(".lab.test", ["lab.test"])
+    assert not adkit.in_scope("host.lab.test", ["..lab.test"])
