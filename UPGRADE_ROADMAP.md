@@ -188,3 +188,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Offline bundle export timestamps and source-manifest retrieval timestamps now require an explicit UTC offset or timezone. Previously, naive ISO-8601 timestamps were accepted even though the provenance contract represents point-in-time events.
 - Added regressions for naive source retrieval timestamps and a signed bundle carrying a naive export timestamp.
 - This tightens provenance consistency; it does not independently prove that a publisher's claimed retrieval time is truthful. Signature trust and upstream source verification remain separate controls.
+
+## Implementation update — 2026-12-15 (offline import cleanup failure handling)
+
+- Offline import now preserves the primary staging/replace exception if closing the staging database or removing its temporary file also fails.
+- Cleanup failures emit a warning to stderr instead of masking the original failure and its cause.
+- Added a regression proving the existing index remains byte-identical, the primary replacement error is retained, and a failed temporary-file removal is reported.
+- A cleanup warning means the temporary file may remain for operator cleanup; this does not claim guaranteed removal when the filesystem refuses it.
