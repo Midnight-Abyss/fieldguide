@@ -209,3 +209,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - The offline bundle reader now converts JSON parser recursion exhaustion into a controlled validation error instead of leaking a raw `RecursionError` through the CLI boundary.
 - Added regressions for over-depth structures and parser recursion failures.
 - This complements the byte, entry and technique ceilings. The JSON parser still materializes the bounded input bytes before structural validation; this is not a streaming parser or a complete memory quota.
+
+
+## Validation update — 2026-12-15 (offline JSON node-budget boundary)
+
+- Added a deterministic boundary test for the iterative offline JSON complexity validator.
+- The exact configured node budget is accepted; one additional node is rejected with the structural-limit error.
+- The test lowers the module limit locally rather than allocating a multi-million-node fixture, exercising the real boundary logic without excessive CI memory use.
