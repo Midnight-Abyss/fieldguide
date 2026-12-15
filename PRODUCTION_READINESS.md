@@ -5,15 +5,17 @@
 
 ## What is established
 - Risk classification, target-scope checks, command-plan validation and operator prompts are present in the execution workflow.
-- The local web UI now renders indexed/upstream/session data through text nodes rather than `innerHTML`, closing a stored-XSS sink.
+- Active session and web execution now fail closed without an explicit `--targets` allowlist; `--autonomous` requires a separate `--yes` acknowledgement.
+- Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
+- The local web UI renders indexed/upstream/session data through text nodes rather than `innerHTML`, closing a stored-XSS sink.
 - Session files are written with restrictive file permissions on POSIX systems.
-- Current branch head: `1078987aec4b6a0788bccffd0f0644c803eeb0ed`.
+- Current branch head: `43ab51b7b497571c5f0f67dafc31a7add0b50a40`.
 
 ## Remaining Tier 4 gates
 1. Treat every command and plugin artifact as untrusted; add signed source provenance and a reviewed command allowlist.
 2. Isolate command execution and strengthen autonomous-mode approval so scope, impact class, budget and authorization are independently enforced.
 3. Qualify Windows ACL, reparse-point and no-follow behavior for session, artifact and signing-key paths.
-4. Move web UI authentication away from query-string token exposure; add CSRF/origin, rate-limit and local-service binding tests.
+4. Complete web API rate limiting, request lifecycle controls and authentication/session rotation; the fragment-based token handling is a mitigation, not a full identity system.
 5. Add independent end-to-end red-team validation, secret-redaction verification, dependency/SBOM controls and operator incident runbooks.
 
 ## Release boundary
