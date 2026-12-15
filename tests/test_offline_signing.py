@@ -1,4 +1,5 @@
 import hashlib
+import os
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -350,8 +351,6 @@ def test_offline_bundle_signature_supports_overlapping_key_rotation(tmp_path):
 
 
 def test_signing_key_loader_rejects_fifo_without_blocking(tmp_path):
-    import os
-    import pytest
     from adkit import _read_signing_key
 
     if not hasattr(os, "mkfifo"):
