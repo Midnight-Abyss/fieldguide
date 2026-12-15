@@ -212,7 +212,7 @@ def test_missing_endpoint_values_do_not_crash_scope_validation():
 def test_scope_validation_inspects_nested_redirect_urls():
     scopes = ["lab.test"]
     command = "curl 'https://portal.lab.test/continue?next=https%3A%2F%2Fevil.example%2Flanding'"
-    assert adkit.command_url_hosts(command) == ["portal.lab.test", "evil.example"]
+    assert list(adkit.command_url_hosts(command)) == ["portal.lab.test", "evil.example"]
     assert adkit.scope_violation(None, [], [command], scopes) == "evil.example"
 
 
