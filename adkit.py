@@ -1717,6 +1717,8 @@ def command_url_hosts(command: str):
             parsed = urlparse(candidate)
             host = parsed.hostname
             _validated_port = parsed.port
+            if parsed.netloc.endswith(":"):
+                raise ValueError("URL authority contains an empty port delimiter")
         except ValueError:
             yield "__invalid_url_authority__"
             continue
