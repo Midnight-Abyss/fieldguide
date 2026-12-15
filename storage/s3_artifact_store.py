@@ -93,9 +93,20 @@ class S3ArtifactStore:
                 or content_length > self.max_bundle_bytes
             ):
                 raise ArtifactIntegrityError("Artifact exceeds the configured size limit")
-            bundle = body.read(self.max_bundle_bytes + 1)
-            if not isinstance(bundle, bytes) or not bundle or len(bundle) > self.max_bundle_bytes:
+            payload = bytearray()
+            while True:
+                remaining = self.max_bundle_bytes + 1 - len(payload)
+                chunk = body.read(min(64 * 1024, remaining))
+                if chunk == b"":
+                    break
+                if not isinstance(chunk, bytes):
+                    raise ArtifactIntegrityError("Artifact body returned an invalid chunk")
+                payload.extend(chunk)
+                if len(payload) > self.max_bundle_bytes:
+                    raise ArtifactIntegrityError("Artifact body is empty, invalid or exceeds the configured size limit")
+            if not payload:
                 raise ArtifactIntegrityError("Artifact body is empty, invalid or exceeds the configured size limit")
+            bundle = bytes(payload)
             if content_length is not None and len(bundle) != content_length:
                 raise ArtifactIntegrityError("Artifact body length does not match its declared size")
             metadata = response.get("Metadata")
