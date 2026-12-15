@@ -3699,7 +3699,8 @@ WEB_HTML = """<!doctype html>
 <h3>output</h3>
 <pre id="out">(nothing yet)</pre>
 <script>
-const TOKEN=new URLSearchParams(location.search).get('token')||'';
+const TOKEN=new URLSearchParams(location.hash.slice(1)).get('token')||'';
+if(TOKEN) history.replaceState(null,'',location.pathname);
 function authHeaders(extra){return TOKEN?Object.assign({'X-ADKIT-Token':TOKEN},extra||{}):(extra||{})}
 function q(id){return document.getElementById(id).value.trim()}
 function params(){return new URLSearchParams({have:q('have'),domain:q('domain'),dc:q('dc'),host:q('host'),
@@ -3879,17 +3880,18 @@ def cmd_web(args):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
             self.wfile.write(data)
 
-        def _authorized(self, query: str = "") -> bool:
+        def _authorized(self) -> bool:
             origin = self.headers.get("Origin")
             if not web_origin_allowed(origin, args.bind):
                 self._send(403, json.dumps({"error": "origin not allowed"}))
                 return False
             provided = self.headers.get("X-ADKIT-Token")
-            if not provided and query:
-                provided = (urllib.parse.parse_qs(query).get("token") or [""])[0]
             if not web_token_ok(args.token, provided):
                 self._send(401, json.dumps({"error": "token required"}))
                 return False
@@ -3908,18 +3910,18 @@ def cmd_web(args):
             if url.path == "/":
                 return self._send(200, WEB_HTML, "text/html; charset=utf-8")
             if url.path == "/api/next":
-                if not self._authorized(url.query):
+                if not self._authorized():
                     return None
                 try:
                     return self._send(200, json.dumps(self._plan(url.query)))
                 except SystemExit as exc:
                     return self._send(400, json.dumps({"error": str(exc)}))
             if url.path == "/api/history":
-                if not self._authorized(url.query):
+                if not self._authorized():
                     return None
                 return self._send(200, json.dumps(web_history()))
             if url.path == "/api/search":
-                if not self._authorized(url.query):
+                if not self._authorized():
                     return None
                 params = {k: (v[0] if v else "") for k, v in
                           urllib.parse.parse_qs(url.query).items()}
@@ -3938,7 +3940,7 @@ def cmd_web(args):
             url = urllib.parse.urlparse(self.path)
             if url.path != "/api/run":
                 return self._send(404, json.dumps({"error": "not found"}))
-            if not self._authorized(url.query):
+            if not self._authorized():
                 return None
             ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip()
             if ctype != "application/json":
@@ -3996,7 +3998,7 @@ def cmd_web(args):
               "Use a token and a trusted network.", file=sys.stderr)
     print(f"adkit web on http://{args.bind}:{args.port}  (Ctrl-C to stop)")
     if args.token:
-        print(f"  open http://{args.bind}:{args.port}/?token=<your token>")
+        print(f"  open http://{args.bind}:{args.port}/#token=<your token>")
     if not args.allow_changes:
         print("  write/privilege steps are blocked; add --allow-changes to enable them")
 
@@ -4776,7 +4778,7 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--timeout", type=float, default=300, help="per-command timeout")
     p.add_argument("--token", help="require this token on API requests "
-                                    "(open /?token=... in the browser)")
+                                    "(open /#token=... in the browser)")
     p.add_argument("--allow-changes", action="store_true",
                    help="allow write/privilege steps from the UI")
     p.add_argument("--targets", help="comma-separated CIDRs/domains the UI may touch")
