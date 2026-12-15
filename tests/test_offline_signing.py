@@ -112,3 +112,22 @@ def test_signing_key_loader_rejects_symlinks_and_insecure_private_permissions(tm
     private.chmod(0o644)
     with pytest.raises(ValueError, match="owner-only"):
         _read_signing_key(private, private=True)
+
+
+def test_offline_bundle_signature_bounds_lazy_trusted_key_iterables(tmp_path):
+    private, public = _keypair(tmp_path)
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, private)
+    consumed = []
+
+    def excessive_paths():
+        for index in range(1_000_000):
+            consumed.append(index)
+            yield public
+
+    with pytest.raises(ValueError, match="1 to 16"):
+        _verify_offline_bundle_signature(bundle, excessive_paths())
+    assert len(consumed) == 17
+
+    with pytest.raises(ValueError, match="not a string"):
+        _verify_offline_bundle_signature(bundle, str(public))
