@@ -135,3 +135,27 @@ def test_s3_download_rejects_non_mapping_response():
     store = S3ArtifactStore(MalformedResponseS3(), "private-artifacts")
     with pytest.raises(ArtifactIntegrityError, match="response metadata"):
         store.get_signed_bundle("release.bundle")
+
+
+@pytest.mark.parametrize(
+    "bucket",
+    [
+        "192.168.1.10",
+        "bucket..name",
+        "bucket.-name",
+        "bucket-.name",
+        ".leading-dot",
+        "trailing-dot.",
+        "UPPERCASE",
+        "ab",
+        "a" * 64,
+    ],
+)
+def test_s3_bucket_name_rejects_invalid_dns_compatible_names(bucket):
+    with pytest.raises(ValueError, match="bucket name"):
+        S3ArtifactStore(FakeS3(), bucket)
+
+
+@pytest.mark.parametrize("bucket", ["valid-bucket", "a.b-c", "bucket.name-123"])
+def test_s3_bucket_name_accepts_valid_dns_compatible_names(bucket):
+    S3ArtifactStore(FakeS3(), bucket)
