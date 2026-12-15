@@ -3711,8 +3711,14 @@ async function plan(nextState){
   document.getElementById('state').textContent='state: '+data.state;
   for(const step of data.steps){
     const div=document.createElement('div'); div.className='step';
-    div.innerHTML='<b>'+step.target+'</b> &mdash; '+step.hint+
-      (step.missing&&step.missing.length?' <span class="muted">(needs '+step.missing.join(', ')+')</span>':'');
+    const heading=document.createElement('b'); heading.textContent=String(step.target||'');
+    div.appendChild(heading);
+    div.appendChild(document.createTextNode(' — '+String(step.hint||'')));
+    if(step.missing&&step.missing.length){
+      const missing=document.createElement('span'); missing.className='muted';
+      missing.textContent=' (needs '+step.missing.map(String).join(', ')+')';
+      div.appendChild(missing);
+    }
     for(const cmd of step.commands){
       const row=document.createElement('div');
       const pre=document.createElement('div'); pre.className='cmd'; pre.textContent=cmd;
@@ -3730,7 +3736,11 @@ async function search(){
   if(data.error){box.textContent=data.error;return}
   for(const item of data.results){
     const div=document.createElement('div'); div.className='step';
-    div.innerHTML='<b>'+item.name+'</b> <span class="muted">['+item.source+']</span><br>'+item.description;
+    const heading=document.createElement('b'); heading.textContent=String(item.name||'');
+    const source=document.createElement('span'); source.className='muted';
+    source.textContent=' ['+String(item.source||'')+']';
+    const description=document.createElement('p'); description.textContent=String(item.description||'');
+    div.appendChild(heading); div.appendChild(source); div.appendChild(description);
     box.appendChild(div);
   }
 }
@@ -3740,8 +3750,14 @@ async function history(){
   if(data.error){box.textContent=data.error;return}
   for(const item of data.sessions){
     const div=document.createElement('div'); div.className='step';
-    div.innerHTML='<b>'+item.id+'</b> <span class="muted">'+item.state+' -> '+item.goal+'</span><br>'+
-      (item.domain||'')+' @ '+(item.dc||'')+' <span class="muted">'+item.updated+'</span>';
+    const heading=document.createElement('b'); heading.textContent=String(item.id||'');
+    const state=document.createElement('span'); state.className='muted';
+    state.textContent=' '+String(item.state||'')+' -> '+String(item.goal||'');
+    const details=document.createElement('div');
+    details.textContent=String(item.domain||'')+' @ '+String(item.dc||'')+' ';
+    const updated=document.createElement('span'); updated.className='muted';
+    updated.textContent=String(item.updated||'');
+    details.appendChild(updated); div.appendChild(heading); div.appendChild(state); div.appendChild(details);
     box.appendChild(div);
   }
 }
