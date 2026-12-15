@@ -332,3 +332,17 @@ def test_signing_key_loader_accumulates_short_reads(tmp_path, monkeypatch):
         serialization.Encoding.Raw,
         serialization.PublicFormat.Raw,
     )
+
+
+def test_offline_bundle_signature_supports_overlapping_key_rotation(tmp_path):
+    old_private, old_public = _keypair(tmp_path, "old")
+    new_private, new_public = _keypair(tmp_path, "new")
+    payload = {"format": "adkit-offline-index", "format_version": 1, "entries": []}
+    bundle = _signed_bundle(payload, new_private)
+
+    # During rotation, both the retiring and replacement keys are trusted.
+    _verify_offline_bundle_signature(bundle, [old_public, new_public])
+
+    # Once the old key is retired, it must no longer authorize the bundle.
+    with pytest.raises(ValueError, match="not in the trusted key set"):
+        _verify_offline_bundle_signature(bundle, [old_public])
