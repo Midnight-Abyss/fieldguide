@@ -4207,7 +4207,16 @@ def _sign_offline_payload(payload: dict, private_key_path: str | Path) -> dict:
 def _verify_offline_bundle_signature(bundle: dict, trusted_public_key_paths=None) -> None:
     import base64
     signature_record = bundle.get("bundle_signature")
-    trusted_paths = list(trusted_public_key_paths or [])
+    if trusted_public_key_paths is None:
+        trusted_paths = []
+    else:
+        if isinstance(trusted_public_key_paths, (str, bytes, bytearray)):
+            raise ValueError("trusted signing keys must be an iterable of paths, not a string")
+        try:
+            import itertools
+            trusted_paths = list(itertools.islice(iter(trusted_public_key_paths), 17))
+        except TypeError as exc:
+            raise ValueError("trusted signing keys must be an iterable of paths") from exc
     if signature_record is None:
         if trusted_paths:
             raise ValueError("trusted signing keys were supplied but the bundle is unsigned")
