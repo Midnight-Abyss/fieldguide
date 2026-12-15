@@ -173,3 +173,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - S3 download responses now fail with the adapter's explicit integrity error when the response or user metadata is not a mapping, or when the SHA-256 metadata value is not a string in the expected lowercase hexadecimal format.
 - Added regression cases for null/list/string/integer metadata, malformed digest value types, and a non-mapping response.
 - This closes an error-path gap where malformed SDK/test responses could escape as incidental AttributeError or TypeError. It does not authenticate S3 metadata: the bundle's Ed25519 verification remains mandatory after retrieval.
+
+
+## Implementation update — 2026-12-15 (offline import rollback validation)
+
+- Added failure-injection tests for both staged-index creation and the final atomic replacement step.
+- Each test starts with an existing index, forces the selected failure, and verifies the prior index bytes remain unchanged and the temporary import database is removed.
+- This validates application-level rollback/cleanup for those two failure points. It does not simulate every filesystem's power-loss behavior, guarantee directory-entry durability after sudden power failure, or replace Windows/macOS filesystem qualification.
