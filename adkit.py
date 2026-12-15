@@ -27,10 +27,10 @@ import platform
 import re
 import shlex
 import shutil
-import stat
 import socket
 import sqlite3
 import ssl
+import stat
 import subprocess
 import sys
 import tempfile
