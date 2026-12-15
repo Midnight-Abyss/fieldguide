@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Mapping
 from typing import Any
 
 
@@ -65,6 +66,8 @@ class S3ArtifactStore:
 
     def get_signed_bundle(self, name: str) -> bytes:
         response = self.client.get_object(Bucket=self.bucket, Key=self._key(name))
+        if not isinstance(response, Mapping):
+            raise ArtifactIntegrityError("Artifact response metadata is invalid")
         body = response.get("Body")
         if body is None or not callable(getattr(body, "read", None)):
             raise ArtifactIntegrityError("Artifact response body is unavailable")
@@ -82,8 +85,11 @@ class S3ArtifactStore:
                 raise ArtifactIntegrityError("Artifact body is empty, invalid or exceeds the configured size limit")
             if content_length is not None and len(bundle) != content_length:
                 raise ArtifactIntegrityError("Artifact body length does not match its declared size")
-            expected = response.get("Metadata", {}).get("sha256")
-            if not expected or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            metadata = response.get("Metadata")
+            if not isinstance(metadata, Mapping):
+                raise ArtifactIntegrityError("Artifact metadata is missing or malformed")
+            expected = metadata.get("sha256")
+            if not isinstance(expected, str) or re.fullmatch(r"[0-9a-f]{64}", expected) is None:
                 raise ArtifactIntegrityError("Artifact digest is missing or malformed")
             if hashlib.sha256(bundle).hexdigest() != expected:
                 raise ArtifactIntegrityError("Artifact digest mismatch")
