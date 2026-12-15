@@ -228,3 +228,8 @@ def test_scope_validation_bounds_nested_url_expansion():
     scopes = ["lab.test"]
     command = " ".join("https://host.lab.test/path" for _ in range(65))
     assert adkit.scope_violation(None, [], [command], scopes) == "__invalid_url_authority__"
+
+
+def test_scope_validation_rejects_out_of_range_url_ports():
+    command = "curl 'https://portal.lab.test:99999/check'"
+    assert adkit.scope_violation(None, [], [command], ["lab.test"]) == "__invalid_url_authority__"
