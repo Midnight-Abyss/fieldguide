@@ -1713,6 +1713,7 @@ def command_url_hosts(command: str):
             parsed = urlparse(candidate)
             host = parsed.hostname
         except ValueError:
+            yield "__invalid_url_authority__"
             continue
         if host:
             try:
