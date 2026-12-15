@@ -4062,6 +4062,8 @@ OFFLINE_BUNDLE_VERSION = 1
 OFFLINE_IMPORT_MAX_BYTES = 512 * 1024 * 1024
 OFFLINE_IMPORT_MAX_ENTRIES = 250_000
 OFFLINE_IMPORT_MAX_TECHNIQUES = 2_000_000
+OFFLINE_IMPORT_MAX_JSON_DEPTH = 64
+OFFLINE_IMPORT_MAX_JSON_NODES = 8_000_000
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _GIT_OBJECT_RE = re.compile(r"^[0-9a-f]{40}$")
 
@@ -4078,6 +4080,30 @@ def _unique_json_object(pairs):
             raise ValueError(f"duplicate JSON object key: {key}")
         result[key] = value
     return result
+
+
+def _validate_json_complexity(value) -> None:
+    """Bound nested JSON traversal before canonicalization or schema validation."""
+    stack = [(iter((value,)), 0)]
+    nodes = 0
+    while stack:
+        iterator, depth = stack[-1]
+        try:
+            item = next(iterator)
+        except StopIteration:
+            stack.pop()
+            continue
+        nodes += 1
+        if nodes > OFFLINE_IMPORT_MAX_JSON_NODES:
+            raise ValueError("offline bundle JSON exceeds the structural node limit")
+        if isinstance(item, dict):
+            if depth >= OFFLINE_IMPORT_MAX_JSON_DEPTH:
+                raise ValueError("offline bundle JSON exceeds the nesting depth limit")
+            stack.append((iter(item.values()), depth + 1))
+        elif isinstance(item, list):
+            if depth >= OFFLINE_IMPORT_MAX_JSON_DEPTH:
+                raise ValueError("offline bundle JSON exceeds the nesting depth limit")
+            stack.append((iter(item), depth + 1))
 
 
 def _bundle_string(value, field_name: str, maximum: int,
@@ -4261,6 +4287,7 @@ def _verify_offline_bundle_signature(bundle: dict, trusted_public_key_paths=None
 
 
 def _validate_offline_bundle(bundle: dict, trusted_public_key_paths=None) -> tuple[list, dict, dict]:
+    _validate_json_complexity(bundle)
     if not isinstance(bundle, dict) or bundle.get("format") != OFFLINE_BUNDLE_FORMAT:
         raise ValueError("unsupported offline bundle format")
     if bundle.get("format_version") != OFFLINE_BUNDLE_VERSION:
@@ -4411,8 +4438,8 @@ def _read_offline_bundle(path: Path) -> dict:
         raise ValueError("offline bundle exceeds the import size limit")
     try:
         return json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
-    except (UnicodeError, json.JSONDecodeError) as exc:
-        raise ValueError("offline bundle is not valid UTF-8 JSON") from exc
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("offline bundle is not valid UTF-8 JSON or exceeds parser nesting limits") from exc
 
 
 @closes_connections
