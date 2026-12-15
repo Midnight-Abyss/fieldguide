@@ -201,3 +201,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Offline import now opens the bundle through a file descriptor, rejects non-regular files and symlinks where the platform supports O_NOFOLLOW, and compares the pre-open and opened file identities before reading.
 - Size validation is performed against the opened descriptor and the read remains capped at the configured import limit.
 - Added regression tests for symlink and directory inputs. Platform-specific filesystem semantics still require CI validation.
+
+
+## Implementation update — 2026-12-15 (offline bundle JSON complexity bounds)
+
+- Added iterative structural validation before checksum canonicalization and schema traversal, with explicit maximum nesting depth and aggregate JSON-node count.
+- The offline bundle reader now converts JSON parser recursion exhaustion into a controlled validation error instead of leaking a raw `RecursionError` through the CLI boundary.
+- Added regressions for over-depth structures and parser recursion failures.
+- This complements the byte, entry and technique ceilings. The JSON parser still materializes the bounded input bytes before structural validation; this is not a streaming parser or a complete memory quota.
