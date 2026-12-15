@@ -289,3 +289,19 @@ def test_offline_bundle_reader_rejects_symlinks_and_non_regular_files(tmp_path):
         adkit._read_offline_bundle(alias)
     with pytest.raises(ValueError, match="regular file"):
         adkit._read_offline_bundle(tmp_path)
+
+
+def test_offline_bundle_rejects_excessive_json_nesting_before_canonicalization():
+    nested = "leaf"
+    for _ in range(adkit.OFFLINE_IMPORT_MAX_JSON_DEPTH + 2):
+        nested = [nested]
+    with pytest.raises(ValueError, match="nesting depth limit"):
+        adkit._validate_json_complexity(nested)
+
+
+def test_offline_bundle_reader_normalizes_json_parser_recursion_error(tmp_path, monkeypatch):
+    path = tmp_path / "bundle.json"
+    path.write_text("{}")
+    monkeypatch.setattr(adkit.json, "loads", lambda *_args, **_kwargs: (_ for _ in ()).throw(RecursionError()))
+    with pytest.raises(ValueError, match="nesting limits"):
+        adkit._read_offline_bundle(path)
