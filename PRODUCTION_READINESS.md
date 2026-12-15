@@ -5,7 +5,7 @@
 
 ## What is established
 - Active session and web execution fail closed without an explicit `--targets` allowlist; `--autonomous` requires a separate `--yes` acknowledgement.
-- Command scope validation now inspects direct URLs and up to two nested URL-valued query parameters, rejects malformed URL authorities and out-of-range ports, and bounds candidate URL and query-field counts to avoid parser exhaustion. New regression tests cover encoded and direct redirect destinations; exact-head CI confirmation is pending.
+- Command scope validation now inspects direct URLs and up to two nested URL-valued query parameters, rejects malformed URL authorities and out-of-range ports, and bounds candidate URL and query-field counts to avoid parser exhaustion. New regression tests cover encoded and direct redirect destinations, malformed authorities/ports and parser bounds. Exact-head CI run `49656029623` passed across Python 3.10–3.13, Windows path/widget smoke tests and wheel build/install.
 - Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
 - Query-string tokens are rejected; web API tests verify header-based authentication and rejection of query credentials.
 - Risk classification, target-scope checks, command-plan validation and operator prompts are present in the execution workflow.
@@ -13,7 +13,7 @@
 - The local web UI renders indexed/upstream/session data through text nodes rather than `innerHTML`, closing a stored-XSS sink.
 - Session files are written with restrictive file permissions on POSIX systems.
 - Exact-head CI run `49649392798` passed across Python 3.10–3.13, Windows path/widget smoke tests and wheel build/install.
-- Assessed source revision: `2d6ed440890dd79a5ab611aefbb0785598161839`.
+- Assessed source revision: `3af8b7b00a96e9847214e658a8087c1ae85a2080`.
 
 ## Remaining Tier 4 gates
 1. Treat every command and plugin artifact as untrusted; add signed source provenance and a reviewed command allowlist.
