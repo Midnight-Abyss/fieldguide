@@ -244,3 +244,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - The offline signing-key loader now opens with nonblocking semantics where the platform exposes `O_NONBLOCK`, before checking the opened descriptor with `fstat`.
 - This prevents a malicious or accidental FIFO supplied as a signing-key path from hanging the importer before the regular-file check executes.
 - Added a POSIX FIFO regression test. This does not replace platform-specific handle-based no-follow qualification on Windows or filesystems with unusual open semantics.
+
+
+## Documentation update — 2026-12-15 (offline publisher key operations)
+
+- Documented a staged Ed25519 rotation procedure, including authenticated public-key distribution, overlap with both trust keys, publisher cutover, and removal of the retiring key.
+- Added emergency compromise guidance: remove the compromised key from all import trust sets and redistribute the updated trust configuration.
+- Explicitly documented that the importer has no online revocation or automatic trust-store synchronization; verification is determined by the public keys supplied at import time.
