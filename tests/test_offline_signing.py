@@ -259,9 +259,12 @@ def test_offline_import_preserves_primary_error_when_staging_cleanup_fails(
         lambda *_args: (_ for _ in ()).throw(OSError("primary replacement failure")),
     )
     original_unlink = Path.unlink
+    cleanup_failed_once = False
 
     def fail_staging_unlink(path, *args, **kwargs):
-        if path.name.startswith("adkit.db.import."):
+        nonlocal cleanup_failed_once
+        if path.name.startswith("adkit.db.import.") and not cleanup_failed_once:
+            cleanup_failed_once = True
             raise OSError("secondary cleanup failure")
         return original_unlink(path, *args, **kwargs)
 
