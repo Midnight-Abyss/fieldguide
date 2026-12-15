@@ -237,3 +237,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 
 - Added a regression for an overlapping trust window: a bundle signed by the replacement Ed25519 key verifies while both retiring and replacement public keys are trusted, then fails when only the retired key remains.
 - This validates key-ID selection and trust-set rotation behavior. It does not define an operational key-distribution, revocation, or emergency-compromise procedure; those remain deployment responsibilities.
+
+
+## Security update — 2026-12-15 (signing-key special-file handling)
+
+- The offline signing-key loader now opens with nonblocking semantics where the platform exposes `O_NONBLOCK`, before checking the opened descriptor with `fstat`.
+- This prevents a malicious or accidental FIFO supplied as a signing-key path from hanging the importer before the regular-file check executes.
+- Added a POSIX FIFO regression test. This does not replace platform-specific handle-based no-follow qualification on Windows or filesystems with unusual open semantics.
