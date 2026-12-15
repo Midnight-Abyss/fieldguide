@@ -159,3 +159,58 @@ def test_s3_bucket_name_rejects_invalid_dns_compatible_names(bucket):
 @pytest.mark.parametrize("bucket", ["valid-bucket", "a.b-c", "bucket.name-123"])
 def test_s3_bucket_name_accepts_valid_dns_compatible_names(bucket):
     S3ArtifactStore(FakeS3(), bucket)
+
+
+def test_s3_download_accumulates_short_reads_until_eof():
+    class ShortReadBody(BytesIO):
+        def read(self, size=-1):
+            return super().read(min(size, 3) if size >= 0 else 3)
+
+    class ShortReadS3(FakeS3):
+        def get_object(self, Bucket, Key):
+            item = self.items[Key]
+            return {
+                "Body": ShortReadBody(item["body"]),
+                "Metadata": item["metadata"],
+                "ContentLength": len(item["body"]),
+            }
+
+    client = ShortReadS3()
+    store = S3ArtifactStore(client, "private-artifacts")
+    payload = b"short reads must be accumulated"
+    store.put_signed_bundle("short-read.bundle", payload)
+
+    assert store.get_signed_bundle("short-read.bundle") == payload
+
+
+def test_s3_download_stops_stream_when_byte_limit_is_exceeded():
+    class EndlessBody:
+        def __init__(self):
+            self.bytes_returned = 0
+            self.closed_after_read = False
+
+        def read(self, size=-1):
+            self.bytes_returned += size
+            return b"x" * size
+
+        def close(self):
+            self.closed_after_read = True
+
+    class EndlessS3(FakeS3):
+        def __init__(self):
+            super().__init__()
+            self.body = EndlessBody()
+
+        def get_object(self, Bucket, Key):
+            return {
+                "Body": self.body,
+                "Metadata": {"sha256": "0" * 64},
+            }
+
+    client = EndlessS3()
+    store = S3ArtifactStore(client, "private-artifacts", max_bundle_bytes=8)
+    with pytest.raises(ArtifactIntegrityError, match="size limit"):
+        store.get_signed_bundle("endless.bundle")
+
+    assert client.body.bytes_returned == 9
+    assert client.body.closed_after_read is True
