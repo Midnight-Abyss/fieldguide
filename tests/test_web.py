@@ -251,3 +251,12 @@ def test_web_ui_renders_untrusted_content_without_html_sinks():
     assert "textContent=String(step.target||'')" in source
     assert "textContent=String(item.name||'')" in source
     assert "textContent=String(item.id||'')" in source
+
+
+def test_web_token_is_read_from_fragment_not_query_string():
+    source = Path(adkit.__file__).read_text(encoding="utf-8")
+    assert "location.hash.slice(1)" in source
+    assert "location.search).get('token')" not in source
+    assert 'parse_qs(query).get("token")' not in source
+    assert "X-Frame-Options" in source
+    assert "Referrer-Policy" in source
