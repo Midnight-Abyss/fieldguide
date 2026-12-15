@@ -166,3 +166,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - String/bytes inputs are rejected as malformed path collections rather than being iterated character-by-character.
 - Added regression coverage proving a million-entry generator is stopped after the seventeenth item and string inputs fail closed.
 - Trusted publisher identity, key distribution, rotation and revocation remain governance requirements; this change only bounds verifier input processing.
+
+
+## Implementation update — 2026-12-15 (S3 metadata type validation)
+
+- S3 download responses now fail with the adapter's explicit integrity error when the response or user metadata is not a mapping, or when the SHA-256 metadata value is not a string in the expected lowercase hexadecimal format.
+- Added regression cases for null/list/string/integer metadata, malformed digest value types, and a non-mapping response.
+- This closes an error-path gap where malformed SDK/test responses could escape as incidental AttributeError or TypeError. It does not authenticate S3 metadata: the bundle's Ed25519 verification remains mandatory after retrieval.
