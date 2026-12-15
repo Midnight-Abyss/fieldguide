@@ -165,23 +165,21 @@ def test_offline_import_failure_preserves_existing_index_and_cleans_staging(
         ),
     )
 
+    args = SimpleNamespace(bundle=str(bundle_path), trusted_public_key=None)
     if failure_stage == "staging":
         def fail_connect(_path):
             raise sqlite3.OperationalError("simulated staging disk failure")
 
         monkeypatch.setattr(adkit.sqlite3, "connect", fail_connect)
-        expected_error = sqlite3.OperationalError
+        with pytest.raises(sqlite3.OperationalError):
+            adkit.cmd_import(args)
     else:
         def fail_replace(_source, _destination):
             raise OSError("simulated atomic replacement failure")
 
         monkeypatch.setattr(adkit.os, "replace", fail_replace)
-        expected_error = OSError
-
-    with pytest.raises(expected_error):
-        adkit.cmd_import(
-            SimpleNamespace(bundle=str(bundle_path), trusted_public_key=None)
-        )
+        with pytest.raises(OSError):
+            adkit.cmd_import(args)
 
     assert database.read_bytes() == original
     assert list(database.parent.glob("adkit.db.import.*.tmp")) == []
