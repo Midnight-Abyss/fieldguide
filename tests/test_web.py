@@ -10,8 +10,8 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from pathlib import Path
 from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 
 import adkit
