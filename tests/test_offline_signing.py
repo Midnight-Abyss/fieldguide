@@ -312,3 +312,23 @@ def test_offline_bundle_json_node_budget_accepts_boundary_and_rejects_overflow(m
     adkit._validate_json_complexity([1, 2])
     with pytest.raises(ValueError, match="structural node limit"):
         adkit._validate_json_complexity([1, 2, 3])
+
+
+def test_signing_key_loader_accumulates_short_reads(tmp_path, monkeypatch):
+    private, public = _keypair(tmp_path)
+    original_read = adkit.os.read
+
+    def short_read(descriptor, size):
+        return original_read(descriptor, min(size, 7))
+
+    monkeypatch.setattr(adkit.os, "read", short_read)
+    from adkit import _read_signing_key
+    loaded = _read_signing_key(public, private=False)
+    expected = serialization.load_pem_public_key(public.read_bytes())
+    assert loaded.public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    ) == expected.public_bytes(
+        serialization.Encoding.Raw,
+        serialization.PublicFormat.Raw,
+    )
