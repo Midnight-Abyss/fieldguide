@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 __version__ = "0.6.0"
 
@@ -1698,19 +1698,36 @@ COMMAND_URL_RE = re.compile(r"""(?i)\b(?:https?|ldaps?|ftp|smb)://[^\s"']+""")
 
 
 def command_url_hosts(command: str):
-    """Yield DNS hosts embedded in explicit command URLs for scope validation."""
-    for match in COMMAND_URL_RE.finditer(command or ""):
-        candidate = match.group(0).rstrip(".,;)")
+    """Yield DNS hosts in command URLs, including bounded nested redirect parameters."""
+    pending = [
+        (match.group(0).rstrip(".,;)"), 0)
+        for match in COMMAND_URL_RE.finditer(command or "")
+    ]
+    visited = set()
+    while pending:
+        candidate, depth = pending.pop()
+        if candidate in visited or len(candidate) > 8192:
+            continue
+        visited.add(candidate)
         try:
-            host = urlparse(candidate).hostname
+            parsed = urlparse(candidate)
+            host = parsed.hostname
         except ValueError:
             continue
-        if not host:
-            continue
-        try:
-            ipaddress.ip_address(host)
-        except ValueError:
-            yield host.lower().rstrip(".")
+        if host:
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                yield host.lower().rstrip(".")
+
+        # A command can wrap an external destination in a redirect parameter.
+        # Decode and inspect at most two nested URL layers; fail-closed scope
+        # validation must not treat the approved wrapper host as the only target.
+        if depth < 2 and parsed.query:
+            for _key, value in parse_qsl(parsed.query, keep_blank_values=True):
+                nested = value.strip()
+                if re.match(r"(?i)^(?:https?|ldaps?|ftp|smb)://", nested):
+                    pending.append((nested, depth + 1))
 
 
 
