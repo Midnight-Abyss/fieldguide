@@ -195,3 +195,9 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Cleanup failures emit a warning to stderr instead of masking the original failure and its cause.
 - Added a regression proving the existing index remains byte-identical, the primary replacement error is retained, and a failed temporary-file removal is reported.
 - A cleanup warning means the temporary file may remain for operator cleanup; this does not claim guaranteed removal when the filesystem refuses it.
+
+## Implementation update — 2026-12-15 (offline bundle file identity)
+
+- Offline import now opens the bundle through a file descriptor, rejects non-regular files and symlinks where the platform supports O_NOFOLLOW, and compares the pre-open and opened file identities before reading.
+- Size validation is performed against the opened descriptor and the read remains capped at the configured import limit.
+- Added regression tests for symlink and directory inputs. Platform-specific filesystem semantics still require CI validation.
