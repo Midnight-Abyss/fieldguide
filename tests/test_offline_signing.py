@@ -292,7 +292,7 @@ def test_offline_bundle_reader_rejects_symlinks_and_non_regular_files(tmp_path):
 
 
 def test_offline_bundle_rejects_excessive_json_nesting_before_canonicalization():
-    nested = "leaf"
+    nested: object = "leaf"
     for _ in range(adkit.OFFLINE_IMPORT_MAX_JSON_DEPTH + 2):
         nested = [nested]
     with pytest.raises(ValueError, match="nesting depth limit"):
