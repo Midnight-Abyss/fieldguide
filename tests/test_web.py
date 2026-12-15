@@ -10,6 +10,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
+from pathlib import Path
 from contextlib import contextmanager
 from types import SimpleNamespace
 
