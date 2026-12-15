@@ -9,7 +9,7 @@
 - Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
 - The local web UI renders indexed/upstream/session data through text nodes rather than `innerHTML`, closing a stored-XSS sink.
 - Session files are written with restrictive file permissions on POSIX systems.
-- Current branch head: `ead9ce60a7e387f908812d08a3dc0f6272384c2f`.
+- Current branch head: `19dce86b8db307f33d8b6b5c783c49cecaf31500`.
 
 ## Remaining Tier 4 gates
 1. Treat every command and plugin artifact as untrusted; add signed source provenance and a reviewed command allowlist.
