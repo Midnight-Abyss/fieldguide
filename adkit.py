@@ -1694,6 +1694,26 @@ def risk_allowed(risk: str, safe: bool = False, allow_changes: bool = False) -> 
 IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 IPV6_CANDIDATE_RE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:.]{2,}(?![0-9A-Fa-f:])")
 
+COMMAND_URL_RE = re.compile(r"""(?i)\\b(?:https?|ldaps?|ftp|smb)://[^\\s\\\"'<>]+""")
+
+
+def command_url_hosts(command: str):
+    """Yield DNS hosts embedded in explicit command URLs for scope validation."""
+    for match in COMMAND_URL_RE.finditer(command or ""):
+        candidate = match.group(0).rstrip(".,;)")
+        try:
+            host = urlparse(candidate).hostname
+        except ValueError:
+            continue
+        if not host:
+            continue
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            yield host.lower().rstrip(".")
+
+
+
 
 def command_ip_literals(command: str):
     """Yield valid IPv4/IPv6 literals from a command without double-counting mapped IPv4."""
@@ -1750,6 +1770,9 @@ def scope_violation(domain: str | None, endpoints: list, commands: list,
         if not in_scope(str(endpoint), scopes):
             return endpoint
     for cmd in commands:
+        for host in command_url_hosts(cmd or ""):
+            if not in_scope(host, scopes):
+                return host
         for ip in command_ip_literals(cmd or ""):
             if not in_scope(ip, scopes):
                 return ip
