@@ -6,6 +6,7 @@ remain the responsibility of Fieldguide's existing Ed25519 verifier.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -25,12 +26,17 @@ class S3ArtifactStore:
         max_bundle_bytes: int = 64 * 1024 * 1024,
     ):
         bucket_name = bucket.strip() if isinstance(bucket, str) else ""
+        try:
+            ipaddress.ip_address(bucket_name)
+            is_ip_address = True
+        except ValueError:
+            is_ip_address = False
         if (
             not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", bucket_name)
             or ".." in bucket_name
             or ".-" in bucket_name
             or "-." in bucket_name
-            or re.fullmatch(r"\\d{1,3}(?:\\.\\d{1,3}){3}", bucket_name)
+            or is_ip_address
         ):
             raise ValueError("A valid S3 bucket name is required")
         if (
