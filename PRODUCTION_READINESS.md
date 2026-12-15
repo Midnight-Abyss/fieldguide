@@ -5,6 +5,7 @@
 
 ## What is established
 - Active session and web execution fail closed without an explicit `--targets` allowlist; `--autonomous` requires a separate `--yes` acknowledgement.
+- Command scope validation now inspects direct URLs and up to two nested URL-valued query parameters, rejects malformed URL authorities, and bounds candidate URL and query-field counts to avoid parser exhaustion. New regression tests cover encoded and direct redirect destinations; exact-head CI confirmation is pending.
 - Non-loopback web listeners require a token. Browser tokens are supplied in a URL fragment, moved into an authorization header and removed from the visible URL; responses include anti-framing, no-sniff and no-referrer headers.
 - Query-string tokens are rejected; web API tests verify header-based authentication and rejection of query credentials.
 - Risk classification, target-scope checks, command-plan validation and operator prompts are present in the execution workflow.
