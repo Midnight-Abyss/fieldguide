@@ -223,3 +223,23 @@ def test_in_scope_url_host_embedded_in_command_is_allowed(tmp_path, monkeypatch)
     adkit.cmd_session(session_args(tmp_path))
 
     assert len(calls) == 1
+
+
+def test_allowlist_blocks_an_unreviewed_binary_before_running(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(adkit, "print_ladder", one_step("unreviewed-tool --flag"))
+    calls: list = []
+    monkeypatch.setattr(adkit, "run_with_failover",
+                        lambda *a, **kw: _record(calls, a, ("", 0, None)))
+    adkit.cmd_session(session_args(tmp_path))
+    out = capsys.readouterr().out
+    assert calls == []
+    assert "not on the reviewed command allowlist" in out
+
+
+def test_autonomous_allowlist_block_is_a_policy_exit(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(adkit, "print_ladder", one_step("unreviewed-tool --flag"))
+    args = session_args(tmp_path, autonomous=True, yes=True)
+    with pytest.raises(SystemExit) as exc:
+        adkit.cmd_session(args)
+    assert exc.value.code == 4
+    assert "verdict: policy-blocked" in capsys.readouterr().out

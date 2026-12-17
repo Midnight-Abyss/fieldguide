@@ -3153,8 +3153,228 @@ def fill_vars(cmd: str, values: dict) -> tuple[str, list[str]]:
     return out, sorted(set(missing))
 
 
+# --- command execution policy ------------------------------------------------
+#
+# Ladder commands are untrusted input: they come from the index (upstream
+# WADComs markdown) and from fallback templates, and they reach a shell=True
+# runner. The policy is default-deny. Only reviewed executables run, Python
+# runs only reviewed script names (never -c, -m or stdin), and a command the
+# review cannot parse is refused instead of guessed at. Extend the lists only
+# after reviewing the tool and its invocation surface.
+
+PYTHON_EXECUTABLES = frozenset({"python", "python3"})
+
+REVIEWED_PYTHON_SCRIPTS = frozenset({
+    "addcomputer.py", "atexec.py", "dacledit.py", "finddelegation.py",
+    "getnthash.py", "getnpusers.py", "getst.py", "gettgt.py",
+    "gettgtpkinit.py", "getuserspns.py", "psexec.py", "rbcd.py",
+    "secretsdump.py", "smbexec.py", "ticketer.py", "wmiexec.py",
+})
+
+REVIEWED_EXECUTABLES = REVIEWED_PYTHON_SCRIPTS | frozenset({
+    # AD assessment tooling named by the ladder and common recipes
+    "bloodhound-python", "bloodyad", "certipy", "crackmapexec",
+    "enum4linux-ng", "evil-winrm", "hashcat", "john", "kerbrute",
+    "ldapsearch", "lsassy", "mimikatz", "net", "netexec", "nxc",
+    "printspoofer", "rpcclient", "rubeus", "safetykatz", "seatbelt",
+    "sharphound", "sharpdump", "smbclient", "smbmap", "winpeas",
+    # transport and local enumeration helpers
+    "curl", "wget", "whoami",
+})
+
+# Shell builtins that only change the shell's own state; they start no process.
+SHELL_NOOPS = frozenset({"cd", "export", "set", "unset"})
+
+IMPPACKET_WRAPPER_RE = re.compile(r"^impacket-([a-z0-9_]+)$")
+ENV_ASSIGNMENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+class CommandPolicyError(RuntimeError):
+    """A command was refused because it is not on the reviewed allowlist."""
+
+
+def _executable_name(token: str) -> str:
+    """Lowercase basename of a command word, without a trailing .exe."""
+    name = token.replace("\\", "/").rsplit("/", 1)[-1].strip("'\"").lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _under(path: Path, root: Path) -> bool:
+    try:
+        path, root = path.resolve(), root.resolve()
+    except OSError:
+        return False
+    return path == root or root in path.parents
+
+
+def _reviewed_python_script(token: str) -> str | None:
+    """The reviewed script name for a Python argument, or None."""
+    name = _executable_name(token)
+    if name not in REVIEWED_PYTHON_SCRIPTS:
+        return None
+    if "/" in token.replace("\\", "/"):
+        # A resolved impacket script lives under a known tool directory; any
+        # other path could be a planted file with a reviewed-looking name.
+        path = Path(token).expanduser()
+        if not any(_under(path, Path(base)) for base in IMPPACKET_DIRS):
+            return None
+    return name
+
+
+def _shell_segments(command: str) -> list[list[str]] | None:
+    """Split a command line into shell segments, or None when unreviewable.
+
+    Quotes are honoured, so `-p 'a;b'` stays one word. `;`, `&&`, `||`, `|`
+    and `&` start a new segment, and redirections are dropped. Command and
+    process substitution, heredocs, subshells, line breaks and unbalanced
+    quotes are refused rather than guessed at.
+    """
+    segments: list[list[str]] = []
+    words: list[str] = []
+    word: list[str] = []
+    quote = ""
+    i, n = 0, len(command)
+
+    def end_word() -> None:
+        if word:
+            words.append("".join(word))
+            word.clear()
+
+    def end_segment() -> None:
+        end_word()
+        if words:
+            segments.append(list(words))
+            words.clear()
+
+    while i < n:
+        ch = command[i]
+        if quote == "'":
+            if ch == "'":
+                quote = ""
+            else:
+                word.append(ch)
+            i += 1
+        elif quote == '"':
+            if ch == '"':
+                quote = ""
+                i += 1
+            elif ch == "\\" and command[i + 1:i + 2] in ('"', "\\", "$", "`"):
+                word.append(command[i + 1])
+                i += 2
+            elif ch == "`" or (ch == "$" and command[i + 1:i + 2] == "("):
+                return None
+            else:
+                word.append(ch)
+                i += 1
+        elif ch in "'\"":
+            quote = ch
+            i += 1
+        elif ch == "\\":
+            nxt = command[i + 1:i + 2]
+            if not nxt:
+                return None
+            if nxt in " \t;|&<>()'\"`$":
+                word.append(nxt)
+            else:  # keep Windows path separators literal
+                word.append("\\" + nxt)
+            i += 2
+        elif ch == "`" or (ch == "$" and command[i + 1:i + 2] == "("):
+            return None
+        elif ch in "\r\n\0":
+            return None
+        elif ch.isspace():
+            end_word()
+            i += 1
+        elif ch == "#" and not word:
+            break
+        elif ch in ";|&":
+            end_segment()
+            i += 2 if ch in "&|" and command[i + 1:i + 2] == ch else 1
+        elif ch in "<>":
+            if word and "".join(word).isdigit():
+                word.clear()
+            end_word()
+            i += 1
+            if command[i:i + 1] == ch:
+                if ch == "<":
+                    return None  # heredoc / here-string
+                i += 1
+            if command[i:i + 1] == "&":
+                i += 1
+                digits = re.match(r"\d+", command[i:])
+                if not digits:
+                    return None
+                i += digits.end()
+                continue
+            while i < n and command[i].isspace():
+                i += 1
+            start, target_quote = i, ""
+            while i < n:
+                c = command[i]
+                if target_quote:
+                    if c == target_quote:
+                        target_quote = ""
+                    elif c == "\\" and target_quote == '"' and i + 1 < n:
+                        i += 1
+                elif c in "'\"":
+                    target_quote = c
+                elif c.isspace() or c in ";|&<>":
+                    break
+                elif c == "`" or (c == "$" and command[i + 1:i + 2] == "("):
+                    return None
+                i += 1
+            if target_quote or i == start:
+                return None
+        elif ch in "()":
+            return None
+        else:
+            word.append(ch)
+            i += 1
+    if quote:
+        return None
+    end_segment()
+    return segments
+
+
+def command_policy_violation(command: str) -> str | None:
+    """First executable a shell would run that is not on the reviewed allowlist."""
+    segments = _shell_segments(command)
+    if segments is None:
+        return "the command cannot be reviewed (quotes, substitution or line breaks)"
+    for words in segments:
+        while words and ENV_ASSIGNMENT_RE.match(words[0]):
+            words = words[1:]
+        if not words:
+            continue
+        exe = _executable_name(words[0])
+        if exe in SHELL_NOOPS:
+            continue
+        if "/" in words[0].replace("\\", "/"):
+            return f"{words[0]} is a path-qualified executable; put it on PATH"
+        if exe in PYTHON_EXECUTABLES:
+            script = next((a for a in words[1:]
+                           if a in ("-c", "-m", "-") or not a.startswith("-")), None)
+            if script in (None, "-", "-c", "-m"):
+                return "python runs only reviewed script files (no -c, -m or stdin)"
+            if _reviewed_python_script(script) is None:
+                return f"{_executable_name(script)} is not a reviewed python script"
+            continue
+        wrapper = IMPPACKET_WRAPPER_RE.match(exe)
+        if wrapper:
+            if wrapper.group(1) + ".py" not in REVIEWED_PYTHON_SCRIPTS:
+                return f"{wrapper.group(1)}.py is not a reviewed python script"
+            continue
+        if exe not in REVIEWED_EXECUTABLES:
+            return f"{exe or words[0]} is not on the reviewed command allowlist"
+    return None
+
+
 def run_command(cmd: str, timeout: float) -> str:
-    # shell pipelines are the point; risk class, scope and the prompt gate them
+    # shell pipelines are the point; risk class, scope, the prompt and the
+    # reviewed allowlist gate them
+    refused = command_policy_violation(cmd)
+    if refused:
+        raise CommandPolicyError(refused)
     proc = subprocess.run(cmd, shell=True, capture_output=True, text=True,  # nosec B602
                           timeout=timeout)
     return (proc.stdout or "") + (proc.stderr or "")
@@ -3162,6 +3382,9 @@ def run_command(cmd: str, timeout: float) -> str:
 
 def run_command_result(cmd: str, timeout: float) -> tuple[str, int]:
     """Run a command and keep the exit status so callers can fail over."""
+    refused = command_policy_violation(cmd)
+    if refused:
+        raise CommandPolicyError(refused)
     proc = subprocess.run(cmd, shell=True, capture_output=True, text=True,  # nosec B602
                           timeout=timeout)
     return (proc.stdout or "") + (proc.stderr or ""), proc.returncode
@@ -3488,6 +3711,13 @@ def cmd_session(args):
                     skipped_policy += 1
                     record("skip", reason="scope", **{"from": state, "to": target},
                            violation=violation)
+                    continue
+                refused = command_policy_violation(filled)
+                if refused:
+                    print(f"\n[{state} -> {target}] skipped: {refused}")
+                    skipped_policy += 1
+                    record("skip", reason="allowlist", **{"from": state, "to": target},
+                           violation=refused)
                     continue
                 if max_steps and executed >= max_steps:
                     return finish(3, "max-steps")
@@ -4073,6 +4303,10 @@ def cmd_web(args):
             if violation:
                 return self._send(403, json.dumps(
                     {"error": f"{violation} is outside --targets"}))
+            refused = command_policy_violation(cmd)
+            if refused:
+                return self._send(403, json.dumps(
+                    {"error": f"blocked by command policy: {refused}"}))
             try:
                 output = run_command(cmd, args.timeout)
             except subprocess.TimeoutExpired:

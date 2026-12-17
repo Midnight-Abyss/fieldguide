@@ -46,6 +46,11 @@ versions follow the package's `__version__`.
   a body-size limit and plan-bound command execution.
 - `adkit report` exports the runbook as Markdown, HTML or JSON, redacted.
 - Config profiles: flag > environment > `--profile` > default.
+- A reviewed command allowlist now gates the `session` and `web` runners
+  (default-deny): only reviewed executables run, Python runs only reviewed
+  script names (never `-c`, `-m` or stdin), and path-qualified executables,
+  command substitution or unparseable quoting are refused. Blocked steps are
+  skipped and recorded as policy events.
 
 ### Changed
 

@@ -267,7 +267,10 @@ answered. High-impact evidence needs corroboration: a lone privilege marker or
 a dump banner does not automatically move the ladder to `local_admin` or
 `domain_admin`. Write/privilege steps are blocked unless
 you pass `--allow-changes`; `--safe` blocks them unconditionally. `--targets`
-accepts CIDRs or domains and refuses commands whose IPs fall outside them:
+accepts CIDRs or domains and refuses commands whose IPs fall outside them.
+Every command also passes a reviewed, default-deny executable allowlist before
+the shell runs it: unreviewed binaries or Python scripts are skipped and
+recorded, never executed:
 
 ```bash
 adkit session --have hash --domain lab.test --dc 10.0.0.1 \
@@ -425,7 +428,8 @@ the evidence means a new credential, the page re-plans itself. It binds to
 loopback only, refuses any command that is not in the plan it just rendered,
 rejects cross-origin POSTs, caps request bodies at 64 KiB, and blocks
 write/privilege steps unless `--allow-changes` is set. `--targets` applies the
-same scope check as session.
+same scope check as session, and commands must also pass the same reviewed
+executable allowlist.
 
 ### Validate every step against the lab
 

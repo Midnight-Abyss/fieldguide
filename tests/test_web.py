@@ -271,3 +271,20 @@ def test_query_string_token_is_not_accepted(monkeypatch):
         status, body = request(base, f"/api/next?token={TOKEN}", auth=False)
     assert status == 401
     assert json.loads(body)["error"] == "token required"
+
+
+def test_run_refuses_a_plan_command_outside_the_allowlist(indexed, monkeypatch):
+    plan = {"state": "hash", "steps": [{
+        "target": "tgt", "hint": "hint", "commands": ["rm -rf /"],
+        "missing": [], "recipes": [], "more": "", "risk": "read"}]}
+    monkeypatch.setattr(adkit, "web_plan", lambda *a, **kw: plan)
+    calls: list = []
+    monkeypatch.setattr(adkit, "run_command",
+                        lambda cmd, timeout: _record(calls, cmd, ""))
+    with serving(monkeypatch) as base:
+        status, body = request(base, "/api/run", method="POST",
+                               headers={"Content-Type": "application/json"},
+                               body=json.dumps({"have": "hash", "cmd": "rm -rf /"}).encode())
+    assert status == 403
+    assert "allowlist" in json.loads(body)["error"]
+    assert calls == []
